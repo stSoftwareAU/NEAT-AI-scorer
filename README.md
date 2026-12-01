@@ -140,7 +140,7 @@ Configuration (ignore list, skip paths, check-filenames / check-hidden flags) is
 
 This section is the single documented home for the workspace's binary list; `rust_scorer/Cargo.toml` owns it and `CONTRIBUTING.md` / `AGENTS.md` cite it rather than keeping their own copies (Issue #509). `scripts/check-binary-list-docs.sh` (invoked from `quality.sh`, covered by `tests/scripts/binary_list_docs.bats`) fails the gate when a manifest binary is missing here, or when either of those documents restates the list.
 
-Binaries: `rust_scorer`, `float_scan_bench`, `cost_scan_bench`, `gpu_pipeline_alloc_bench`, `if_tree_batch_bench`, `halving_bench`, `cohort_bench` (see `rust_scorer/Cargo.toml`). `cost_scan_bench` (Issue #124) sweeps every supported [`CostKind`](rust_scorer/src/cost.rs) through the forward-only fused path against a single creature and a `.bin` corpus, emitting a JSON summary for per-cost CPU baseline comparison. `gpu_pipeline_alloc_bench` (Issue #202) counts heap allocations during a multi-chunk pipelined (`inflight_chunks == 2`) GPU directory run; it skips cleanly on CPU-only hosts. `if_tree_batch_bench` (Issue #574) scores a batch of `IF` decision-tree candidates against one generated corpus and reports candidates/second and records/second — see [Tree-heavy candidate batching bench](#tree-heavy-candidate-batching-bench-issue-574). `halving_bench` is the native worker for the [opt-in cached-halving experiment](docs/experiments/halving.md) (Issue #680); its Python driver freezes inputs and reports paired comparisons without changing scorer defaults. `cohort_bench` (Issue #683) scores graft, weight-change and removal cohorts of a production-scale synthetic creature in directory mode and cohort mode — see [Cohort scoring bench](#cohort-scoring-bench-issue-683).
+Binaries: `rust_scorer`, `float_scan_bench`, `cost_scan_bench`, `gpu_pipeline_alloc_bench`, `if_tree_batch_bench`, `halving_bench`, `cohort_bench`, `compaction_bench` (see `rust_scorer/Cargo.toml`). `cost_scan_bench` (Issue #124) sweeps every supported [`CostKind`](rust_scorer/src/cost.rs) through the forward-only fused path against a single creature and a `.bin` corpus, emitting a JSON summary for per-cost CPU baseline comparison. `gpu_pipeline_alloc_bench` (Issue #202) counts heap allocations during a multi-chunk pipelined (`inflight_chunks == 2`) GPU directory run; it skips cleanly on CPU-only hosts. `if_tree_batch_bench` (Issue #574) scores a batch of `IF` decision-tree candidates against one generated corpus and reports candidates/second and records/second — see [Tree-heavy candidate batching bench](#tree-heavy-candidate-batching-bench-issue-574). `halving_bench` is the native worker for the [opt-in cached-halving experiment](docs/experiments/halving.md) (Issue #680); its Python driver freezes inputs and reports paired comparisons without changing scorer defaults. `cohort_bench` (Issue #683) scores graft, weight-change and removal cohorts of a production-scale synthetic creature in directory mode and cohort mode — see [Cohort scoring bench](#cohort-scoring-bench-issue-683). `compaction_bench` (Issue #690) scores a synthetic creature set and its `neat_core::compact_creature` candidates in directory mode and compares the pairs — see [Compaction compatibility](#compaction-compatibility-issue-690).
 
 ## CLI
 
@@ -892,6 +892,89 @@ entries are unchanged — bit-identical to plain directory mode
   `--race-stdio`, `--gpu on`, `--creature-stdin` and a single creature file; a
   creature named `ensemble.json` is rejected because its key would collide with
   the block.
+
+### Compaction compatibility (Issue #690)
+
+Compaction is owned by `neat-core`: `neat_core::compact_creature` (and
+`compact_creature_until`) is the one canonical API, and
+`neat_core::compact_creature_json::compact_creature_json` is its JSON ABI, which
+the WASM `compact_creature` export wraps. **The scorer implements no compaction
+rule and stays pure.** It scores the creature it is given, never compacts before
+scoring, and the reported `hiddenNeurons`, `synapseCount` and
+`complexityPenalty` are those of that creature. Only the tests and the
+`compaction_bench` binary below call core's API, as evidence.
+
+```mermaid
+flowchart LR
+    O[original creature] --> C["core compact_creature<br/>or compact_creature_json"]
+    C --> K[candidate]
+    O --> S[scorer directory mode]
+    K --> S
+    S --> P["compare_pair"]
+```
+
+Evidence:
+
+- `rust_scorer/src/compaction_parity.rs` holds the fixtures — one small creature
+  per core rule (`complementBypass`, `identityChainFold`, `zeroWeightPrune`,
+  `cleanup`, `constantFold`, `simplifyLargeWeights`) plus an already-compact MLP,
+  and `compactable_layered`, which injects dead neurons, zero weights and
+  COMPLEMENT relays into a `layered_creature` at any scale. `compare_pair` puts
+  an original and its candidate side by side (error, score, magnitude penalty,
+  structural cost) and refuses a pair whose `hiddenNeurons` / `synapseCount` do
+  not match the scored creature or whose growth costs differ.
+  `SAFE_COMPACTION_REL_ERROR_TOLERANCE` is `1e-6`, relative to the original
+  error with a `1e-9` floor so a near-zero original does not inflate the ratio.
+- `rust_scorer/tests/compaction_score_parity.rs` pins, through the real
+  directory-mode path:
+  `safe_candidates_keep_error_and_never_raise_structural_cost` (Safe error within
+  tolerance; a `Changed` candidate is strictly smaller, except the
+  `simplifyLargeWeights` rescale, which keeps its structure and lowers the
+  magnitude penalty);
+  `magnitude_penalty_is_accounted_on_both_sides` (the magnitude penalty and the
+  complexity penalty move by exactly what the candidate's structure implies);
+  `noop_candidate_scores_bit_identically`;
+  `scoring_never_compacts_its_input` (the CLI reports the original's counts);
+  `native_and_wasm_abi_candidates_are_identical_and_score_identically` (native
+  and JSON-ABI candidates are equal and score bit-identically, Safe and
+  Aggressive); and `aggressive_candidates_are_scored_as_given`.
+- The *published WASM bytes* are graded against native by `neat-core`'s own
+  `wasm-bundle.yml` "Check native / WASM compaction parity" step, which passed
+  for the pinned commit 1b74e7d in
+  [run 46631522510](https://github.com/stSoftwareAU/NEAT-AI-core/actions/runs/46631522510).
+  The scorer cannot run the wasm32 bundle itself: its toolchain has no wasm32
+  target.
+
+#### Compaction parity bench
+
+```bash
+cargo build --release -p rust_scorer --bin compaction_bench
+BENCH_SCORING_BYTES=200000000 ./target/release/compaction_bench --mode safe
+```
+
+`compaction_bench` builds the plain `layered_creature` base plus `--variants`
+`compactable_layered` creatures, compacts each natively (timed), and scores the
+originals and the candidates through directory mode (CPU, MSE, full corpus)
+`--repeats` times, alternating.
+
+| Flag | Meaning |
+|---|---|
+| `--shape production\|small` | creature shape (default `production`) |
+| `--bytes N` | corpus size; falls back to `BENCH_SCORING_BYTES`, then 200 000 000 |
+| `--variants N` | compactable variants besides the base (default 8) |
+| `--mode safe\|aggressive` | compaction mode (default `safe`) |
+| `--repeats N` | timed repetitions, at least 1 (default 3) |
+| `--seed N` | fixture seed (default 690) |
+| `--emit-dir DIR` | keep `originals/*.json` and `compacted/*.json`; `DIR` must be new or empty, a non-empty directory is refused before anything is written |
+
+Output on stdout is one JSON line per creature (`creature`, `outcome`, `rules`,
+`compactMs`, `comparison`) and then one summary line (`"summary": true`, with
+`changed`, `maxRelErrorDelta`, `withinSafeTolerance`, `compactionMsTotal` and
+the `wallMs` medians). It fails loudly: in `safe` mode the process exits
+non-zero when any pair is outside the tolerance or its accounting is
+inconsistent; in `aggressive` mode only an accounting inconsistency fails,
+because aggressive pruning moves error by design. Measured results are in
+[`docs/performance-baseline.md`](docs/performance-baseline.md#compaction-migration-score-parity--1-december-2026-issue-690).
 
 ### Self-tuning, and why the `NEAT_SCORER_*` knobs are not configuration (Issue #544)
 

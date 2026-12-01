@@ -1,6 +1,6 @@
 [package]
 name = "rust_scorer"
-version = "1.1.110"
+version = "1.1.111"
 edition = "2024"
 # NEAT-AI family floor (NEAT-AI-core#747); keep equal to rust-toolchain.toml.
 rust-version = "1.99"
@@ -57,6 +57,14 @@ path = "src/bin/if_tree_batch_bench.rs"
 name = "cohort_bench"
 path = "src/bin/cohort_bench.rs"
 
+# Compaction parity bench (Issue #690). Scores originals and their
+# `neat_core::compact_creature` candidates over one generated full corpus and
+# reports error / score / structural-cost deltas plus wall time. The scorer
+# only CALLS core's compaction; it never compacts on the scoring path.
+[[bin]]
+name = "compaction_bench"
+path = "src/bin/compaction_bench.rs"
+
 # Opt-in cached-halving experiment; separate from the ordinary scorer CLI.
 [[bin]]
 name = "halving_bench"
@@ -78,7 +86,7 @@ harness = false
 # and rewrites the tag, the `family-sync` job runs it on every pull request, and
 # the resulting `Cargo.lock` change drives the patch bump in
 # `version-increment.yml`. See the README "neat-core release pin" section.
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.23.7" }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.27.3" }
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -92,7 +100,8 @@ pollster = "1.0"
 bytemuck = "1.25"
 # Host RAM probe for self-tuning defaults (old machines ↔ large Macs).
 libc = "0.2"
+# Exclusively created private scratch directory for `compaction_bench` (Issue #690).
+tempfile = "3"
 
 [dev-dependencies]
-tempfile = "3"
 criterion = { version = "0.8", features = ["html_reports"] }

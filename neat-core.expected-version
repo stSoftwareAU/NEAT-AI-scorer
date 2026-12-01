@@ -238,4 +238,28 @@
 # the full scorer test suite (351 lib tests plus every integration suite,
 # 0 failed).
 
-0.23.0
+# 0.23.0 -> 0.27.0: acknowledge the breaking neat-core minors presented since
+# 0.23.0 (RELEASING.md sections 0.24.0-0.27.0), all on the compaction surface:
+#   * 0.24.0, 0.25.0 and 0.26.0 grow `compact_creature` — new `CompactRule`
+#     variants (`ConstantIfCollapse`, `ConstantMerge`, `IdentityChainFold`,
+#     `BackwardSynapseRemoval`, `UnusedNeuronRemoval`), `CompactMode::
+#     TraceDependent`, new `CompactError` variants and
+#     `CompactReport::unity_constant` — and Safe mode rewrites differently.
+#     None of those enums is `#[non_exhaustive]`, so an exhaustive `match` on
+#     one would stop compiling.
+#   * 0.27.0 documents a runtime change: `cleanup_creature` (and `prune_neuron`,
+#     `prune_synapse` and `compact_creature`'s cleanup step) merges the constant
+#     cap onto a MEAN target (NEAT-AI-core #810).
+#
+# No production scorer code changes: no scoring path (cli, multi_score, scoring,
+# stream_score, ...) calls any of these APIs. Only the Issue #690 evidence —
+# `rust_scorer/tests/compaction_score_parity.rs`, the unit tests in
+# `rust_scorer/src/compaction_parity.rs` and the `compaction_bench` binary —
+# calls `compact_creature` / `compact_creature_json`, reads
+# `CompactRule::name()` and matches `CompactOutcome` (two variants, both
+# named). Nothing in `rust_scorer/` matches exhaustively on `CompactRule`,
+# `CompactMode` or `CompactError`. Verified against the v0.27.3 tag (1b74e7d) by
+# a clean `cargo clippy --workspace --all-targets --all-features -- -D
+# warnings` and the scorer test suite.
+
+0.27.0
