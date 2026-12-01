@@ -724,8 +724,8 @@ dependencies = [
 
 [[package]]
 name = "neat-core"
-version = "0.23.7"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.23.7#3759355634b1cabc8034cd76df5dbd44a867d18c"
+version = "0.27.3"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.27.3#1b74e7d8a0ae48638777286118da433535ca2ffe"
 dependencies = [
  "serde",
  "serde_json",
