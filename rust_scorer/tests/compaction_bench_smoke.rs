@@ -121,8 +121,6 @@ fn emit_dir_refuses_a_non_empty_directory_and_accepts_a_fresh_one() {
 #[cfg(unix)]
 #[test]
 fn default_run_leaves_preexisting_temp_entries_untouched() {
-    use std::os::unix::fs::symlink;
-
     let tmp = tempfile::tempdir().expect("tempdir");
     let tmpdir = tmp.path().join("tmp");
     let outside = tmp.path().join("outside");
@@ -130,40 +128,47 @@ fn default_run_leaves_preexisting_temp_entries_untouched() {
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(outside.join("precious.txt"), "precious").unwrap();
 
-    // Look-alikes of the old predictable `compaction_bench-<pid>` root: the
-    // child's pid is unknowable here, so plant stale corpus parts, a stale
-    // creature and a symlink under several names, including the pid range
-    // just above ours.
-    let me = std::process::id();
-    let mut planted = Vec::new();
-    for pid in me..me + 64 {
-        let root = tmpdir.join(format!("compaction_bench-{pid}"));
-        std::fs::create_dir_all(root.join("data")).unwrap();
-        std::fs::create_dir_all(root.join("originals")).unwrap();
-        std::fs::write(root.join("data").join("part-99.bin"), "stale").unwrap();
-        std::fs::write(root.join("originals").join("stale.json"), "{}").unwrap();
-        symlink(&outside, root.join("compacted")).unwrap();
-        planted.push(root);
-    }
+    // Deterministically occupy the path the old implementation would use: a
+    // launcher shell seeds `compaction_bench-<its own pid>` (stale corpus part,
+    // stale creature, symlink out of the root) and then `exec`s the real CLI, so
+    // the benchmark inherits that very PID. No reliance on PID proximity.
+    let launcher = r#"root="$TMPDIR/compaction_bench-$$"
+mkdir -p "$root/data" "$root/originals" &&
+printf stale > "$root/data/part-99.bin" &&
+printf '{}' > "$root/originals/stale.json" &&
+ln -s "$OUTSIDE" "$root/compacted" &&
+printf '%s' "$$" > "$PIDFILE" &&
+exec "$BIN" "$@""#;
+    let pidfile = tmp.path().join("child.pid");
 
-    let run = |envs_tmp: &std::path::Path| {
-        Command::new(env!("CARGO_BIN_EXE_compaction_bench"))
-            .args([
-                "--shape",
-                "small",
-                "--bytes",
-                "20000",
-                "--repeats",
-                "1",
-                "--variants",
-                "1",
-            ])
-            .env("TMPDIR", envs_tmp)
-            .output()
-            .expect("run compaction_bench")
+    let run = |envs_tmp: &std::path::Path, seed: bool| {
+        let mut cmd = if seed {
+            let mut c = Command::new("sh");
+            c.args(["-c", launcher, "launcher"]);
+            c
+        } else {
+            Command::new(env!("CARGO_BIN_EXE_compaction_bench"))
+        };
+        cmd.args([
+            "--shape",
+            "small",
+            "--bytes",
+            "20000",
+            "--repeats",
+            "1",
+            "--variants",
+            "1",
+        ])
+        .env("TMPDIR", envs_tmp)
+        .env("OUTSIDE", &outside)
+        .env("PIDFILE", &pidfile)
+        .env("BIN", env!("CARGO_BIN_EXE_compaction_bench"));
+        cmd.output().expect("run compaction_bench")
     };
 
-    let out = run(&tmpdir);
+    let out = run(&tmpdir, true);
+    let child_pid = std::fs::read_to_string(&pidfile).expect("launcher recorded its pid");
+    let planted = [tmpdir.join(format!("compaction_bench-{child_pid}"))];
     assert!(
         out.status.success(),
         "{}",
@@ -191,7 +196,7 @@ fn default_run_leaves_preexisting_temp_entries_untouched() {
     // Control: a clean temp dir also succeeds and is left empty.
     let clean = tmp.path().join("clean");
     std::fs::create_dir_all(&clean).unwrap();
-    let out = run(&clean);
+    let out = run(&clean, false);
     assert!(
         out.status.success(),
         "{}",
