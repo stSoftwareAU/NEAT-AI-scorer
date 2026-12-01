@@ -99,18 +99,29 @@ fn run(cli: &Cli) -> Result<bool, String> {
     let record_bytes = (shape.inputs + shape.outputs) * 4;
     let n_records = (bytes / record_bytes).max(1);
 
-    let (root, keep) = match &cli.emit_dir {
+    // Default branch: a fresh, exclusively created private (0700) directory with a
+    // random name, owned by `scratch` until it is dropped. Nothing pre-existing
+    // is ever reused, written through or deleted.
+    let mut scratch = None;
+    let root = match &cli.emit_dir {
         Some(dir) => {
             check_emit_dir(dir)?;
-            (dir.clone(), true)
+            dir.clone()
         }
-        None => (
-            std::env::temp_dir().join(format!("compaction_bench-{}", std::process::id())),
-            false,
-        ),
+        None => {
+            let dir = tempfile::Builder::new()
+                .prefix("compaction_bench-")
+                .tempdir()
+                .map_err(|e| format!("could not create a private temp dir: {e}"))?;
+            let path = dir.path().to_path_buf();
+            scratch = Some(dir);
+            path
+        }
     };
     let result = run_in(cli, &root, &mode, &make_shape, n_records, bytes);
-    if !keep && let Err(e) = fs::remove_dir_all(&root) {
+    if let Some(dir) = scratch
+        && let Err(e) = dir.close()
+    {
         eprintln!(
             "[compaction_bench] warning: could not remove temp dir {}: {e}",
             root.display()
