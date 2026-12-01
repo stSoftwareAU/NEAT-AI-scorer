@@ -1742,6 +1742,49 @@ Reading the numbers:
 - The optional incremental-aggregate step was not built; the bar was met
   without it.
 
+## Compaction migration score parity — 1 December 2026 (Issue #690)
+
+Original versus `neat_core::compact_creature` candidate, scored in directory mode
+on the same corpus and host by
+[`compaction_bench`](../rust_scorer/src/bin/compaction_bench.rs). `neat-core`
+0.27.3, Safe mode, production shape
+([`LayeredShape::production_scale`](../rust_scorer/src/cohort_fixture.rs)),
+corpus 200 000 000 B = 19 904 records, 3 repeats, the plain base plus 4
+compactable variants. Host: aarch64 Linux container, shared with parallel jobs,
+so timings are indicative only.
+
+```bash
+cargo build --release -p rust_scorer --bin compaction_bench
+./target/release/compaction_bench --shape production --bytes 200000000 --repeats 3 --variants 4
+./target/release/compaction_bench --shape small --bytes 2000000 --repeats 3 --mode aggressive
+```
+
+| Creature | Rules | compactMs | errorRelDelta | meanValuePenalty orig → cand | structuralCost orig → cand |
+|---|---|---:|---:|---|---|
+| base | cleanup | 3422.18 | 4.61e-10 | 0 → 0 | 14371.7 → 13877.4 |
+| variant-00 | complementBypass, zeroWeightPrune, cleanup | 3241.52 | 8.53e-09 | 1.1109e-06 → 2.5641e-07 | 14379.1 → 13902.5 |
+| variant-01 | complementBypass, zeroWeightPrune, cleanup | 3310.41 | 6.26e-09 | 4.7377e-07 → 2.9400e-07 | 14379.1 → 13868.5 |
+| variant-02 | complementBypass, zeroWeightPrune, cleanup | 3317.19 | 1.69e-09 | 8.1907e-07 → 5.1339e-07 | 14379.1 → 13856.6 |
+| variant-03 | complementBypass, zeroWeightPrune, cleanup | 4450.24 | 8.16e-09 | 1.7437e-06 → 1.1399e-06 | 14379.1 → 13800.5 |
+
+Summary: changed 5/5, `maxRelErrorDelta` 8.53e-9 against the 1e-6 Safe
+tolerance (`withinSafeTolerance` true), `compactionMsTotal` 17 741.5 ms. Every
+candidate in this run is strictly smaller and keeps its error to within 1e-8 relative.
+
+- The plain base is `Changed` because `layered_creature` carries unused
+  constants (and, at production scale, dead hidden neurons) that cleanup removes.
+- Compaction itself costs about 3.2–4.5 s per production-scale creature
+  natively.
+- Directory-mode wall time, median of 3: original 1345.2 ms (runs 1150.2, 1345.2,
+  1401.6) versus compacted 1156.8 ms (runs 1147.9, 1156.8, 1515.8). The runs
+  overlap and the spread is as large as the difference, so this is within
+  run-to-run noise on a shared host and is **not claimed as a speed-up**.
+  `Owner step:` run a quiet-machine A/B of scoring wall time if a speed claim is
+  ever needed for the retirement gate.
+- Aggressive mode, small shape, 2 000 000 B (35 714 records): changed 9/9,
+  `maxRelErrorDelta` 1.185e-4. Aggressive pruning moves error by design, so it is
+  reported, not held to the Safe bar.
+
 ## Learnings recovered from the early PR summaries (Issue #508)
 
 Measurements from PRs 1–105 whose outcomes were only ever recorded in the

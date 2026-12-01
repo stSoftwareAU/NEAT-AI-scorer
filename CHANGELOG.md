@@ -17,6 +17,17 @@ section to the released version with its date.
 
 ### Added
 
+- **Compaction compatibility evidence and neat-core v0.27.3 pin (Issue #690).**
+  The `neat-core` pin moves from v0.23.7 to v0.27.3, which publishes the one
+  canonical `compact_creature` API and its JSON ABI;
+  `neat-core.expected-version` acknowledges the 0.24.0–0.27.0 breaking releases
+  (none touches a scoring path). The scorer stays pure and implements no
+  compaction rule. New `rust_scorer/src/compaction_parity.rs` fixtures and
+  `compare_pair`, `rust_scorer/tests/compaction_score_parity.rs` (Safe candidates
+  keep their error within 1e-6 relative and never raise structural cost; native
+  and JSON-ABI candidates score bit-identically; scoring never compacts its
+  input) and the `compaction_bench` evidence binary, with results in
+  `docs/performance-baseline.md`.
 - **Perturbation-robustness mode — `--perturb-sigma σ [--perturb-seeds n]`
   (Issue #588).** Scores `n` copies of each creature with synapse weights
   perturbed by `N(0, σ²)` in one extra CPU sweep and adds a `perturbation` block

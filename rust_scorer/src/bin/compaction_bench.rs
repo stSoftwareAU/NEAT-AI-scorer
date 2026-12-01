@@ -21,7 +21,9 @@
 //! inconsistency fails, because aggressive pruning is speculative by design.
 //!
 //! `--emit-dir DIR` keeps `originals/*.json` and `compacted/*.json` for
-//! external (for example WASM) checks.
+//! external (for example WASM) checks. DIR must not exist yet or must be an
+//! empty directory; anything else is refused before a byte is written or
+//! deleted, so the bench can never clobber a user's files.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -98,17 +100,42 @@ fn run(cli: &Cli) -> Result<bool, String> {
     let n_records = (bytes / record_bytes).max(1);
 
     let (root, keep) = match &cli.emit_dir {
-        Some(dir) => (dir.clone(), true),
+        Some(dir) => {
+            check_emit_dir(dir)?;
+            (dir.clone(), true)
+        }
         None => (
             std::env::temp_dir().join(format!("compaction_bench-{}", std::process::id())),
             false,
         ),
     };
     let result = run_in(cli, &root, &mode, &make_shape, n_records, bytes);
-    if !keep {
-        let _ = fs::remove_dir_all(&root);
+    if !keep && let Err(e) = fs::remove_dir_all(&root) {
+        eprintln!(
+            "[compaction_bench] warning: could not remove temp dir {}: {e}",
+            root.display()
+        );
     }
     result
+}
+
+/// Accept only a missing or empty directory (creating it when missing).
+fn check_emit_dir(dir: &Path) -> Result<(), String> {
+    let refuse = || {
+        format!(
+            "--emit-dir {} is not empty; pass a new or empty directory",
+            dir.display()
+        )
+    };
+    if dir.exists() {
+        let mut entries = fs::read_dir(dir).map_err(|_| refuse())?;
+        if entries.next().is_some() {
+            return Err(refuse());
+        }
+    } else {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn run_in(
@@ -124,9 +151,6 @@ fn run_in(
     let compacted = root.join("compacted");
     let data = root.join("data");
     for d in [&originals, &compacted, &data] {
-        if d.exists() {
-            fs::remove_dir_all(d).map_err(io)?;
-        }
         fs::create_dir_all(d).map_err(io)?;
     }
 

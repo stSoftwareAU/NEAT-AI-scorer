@@ -64,3 +64,53 @@ fn compaction_bench_reports_pairs_and_a_summary_within_tolerance() {
         1
     );
 }
+
+#[test]
+fn emit_dir_refuses_a_non_empty_directory_and_accepts_a_fresh_one() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mine = tmp.path().join("mine");
+    std::fs::create_dir_all(mine.join("originals")).unwrap();
+    std::fs::write(mine.join("keep.txt"), "keep me").unwrap();
+    std::fs::write(mine.join("originals").join("mine.json"), "{\"mine\":1}").unwrap();
+
+    let run = |dir: &std::path::Path| {
+        Command::new(env!("CARGO_BIN_EXE_compaction_bench"))
+            .args([
+                "--shape",
+                "small",
+                "--bytes",
+                "20000",
+                "--repeats",
+                "1",
+                "--variants",
+                "1",
+                "--emit-dir",
+            ])
+            .arg(dir)
+            .output()
+            .expect("run compaction_bench")
+    };
+
+    let out = run(&mine);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("not empty"), "{stderr}");
+    assert_eq!(
+        std::fs::read_to_string(mine.join("keep.txt")).unwrap(),
+        "keep me"
+    );
+    assert_eq!(
+        std::fs::read_to_string(mine.join("originals").join("mine.json")).unwrap(),
+        "{\"mine\":1}"
+    );
+
+    let fresh = tmp.path().join("fresh");
+    let out = run(&fresh);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(fresh.join("originals/base.json").is_file());
+    assert!(fresh.join("compacted/base.json").is_file());
+}
