@@ -57,6 +57,14 @@ path = "src/bin/if_tree_batch_bench.rs"
 name = "cohort_bench"
 path = "src/bin/cohort_bench.rs"
 
+# Compaction parity bench (Issue #690). Scores originals and their
+# `neat_core::compact_creature` candidates over one generated full corpus and
+# reports error / score / structural-cost deltas plus wall time. The scorer
+# only CALLS core's compaction; it never compacts on the scoring path.
+[[bin]]
+name = "compaction_bench"
+path = "src/bin/compaction_bench.rs"
+
 # Opt-in cached-halving experiment; separate from the ordinary scorer CLI.
 [[bin]]
 name = "halving_bench"
