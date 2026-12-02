@@ -341,10 +341,10 @@ fn unhostable_cohorts_are_refused_before_scoring() {
         Err(CohortRejection::UnsupportedCost("MAE"))
     ));
 
-    let mut hypot = base.clone();
-    hypot.neurons[5].squash = "HYPOT".to_string();
+    let mut mean = base.clone();
+    mean.neurons[5].squash = "MEAN".to_string();
     assert!(matches!(
-        plan_for(&[base.clone(), hypot], CostKind::Mse),
+        plan_for(&[base.clone(), mean], CostKind::Mse),
         Err(CohortRejection::UnsupportedSquash { .. })
     ));
 
