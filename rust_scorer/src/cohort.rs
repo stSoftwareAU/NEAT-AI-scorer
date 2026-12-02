@@ -201,7 +201,10 @@ pub struct CohortPlan {
 fn squash_is_hosted(squash_type: u8) -> bool {
     let squash = SquashType::from(squash_type);
     !squash.is_aggregate()
-        || matches!(squash, SquashType::Minimum | SquashType::Maximum | SquashType::If)
+        || matches!(
+            squash,
+            SquashType::Minimum | SquashType::Maximum | SquashType::If
+        )
 }
 
 impl CohortPlan {
