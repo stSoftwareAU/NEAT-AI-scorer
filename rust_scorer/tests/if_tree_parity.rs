@@ -247,7 +247,7 @@ fn if_tree_directory_is_reported_gpu_compatible() {
         .expect("IF trees must be GPU-hostable — they are reduced inline by both kernels");
 }
 
-/// An unsupported aggregate (`HYPOT`, discriminant 35) still fails pre-flight so
+/// An unsupported aggregate (`MEAN`, discriminant 37) still fails pre-flight so
 /// the run falls **closed** to the CPU pipeline rather than silently scoring the
 /// neuron as a point-wise squash.
 #[test]
@@ -255,8 +255,8 @@ fn unsupported_aggregate_fails_closed_to_cpu() {
     let root = temp_root("if_tree_unsupported");
     let (creatures_dir, _data_dir) = write_candidate_fixture(&root, 2, 1, 16);
     // A creature whose root aggregate is not hosted by either kernel.
-    let hypot = tree_creature_json(&TreeSpec::new(NUM_INPUTS, 1, 3)).replace("\"IF\"", "\"HYPOT\"");
-    std::fs::write(creatures_dir.join("hypot.json"), hypot).expect("write hypot creature");
+    let mean = tree_creature_json(&TreeSpec::new(NUM_INPUTS, 1, 3)).replace("\"IF\"", "\"MEAN\"");
+    std::fs::write(creatures_dir.join("mean.json"), mean).expect("write mean creature");
 
     let err = gpu_directory_compatible(&creatures_dir)
         .expect_err("an unhosted aggregate must refuse the GPU path");

@@ -55,7 +55,7 @@
 //! * the cost is not `MSE`/`RMSE` (every other cost groups records into SIMD
 //!   tiers by its own rule, which this evaluator does not mirror);
 //! * any creature is recurrent (`forwardOnly: false`);
-//! * any neuron uses `HYPOT`, `HYPOTv2` or `MEAN`, whose exact single-record
+//! * any neuron uses an aggregate other than MINIMUM, MAXIMUM or IF, whose exact single-record
 //!   kernels need a per-record activation slice the interleaved union does not
 //!   keep;
 //! * the union would exceed [`MAX_NODE_COUNT`] nodes (the `u16` synapse source
@@ -116,7 +116,7 @@ impl fmt::Display for CohortRejection {
                 squash_type,
             } => write!(
                 f,
-                "creature '{creature}' uses squash {:?} (HYPOT, HYPOTv2 and MEAN are not hosted)",
+                "creature '{creature}' uses squash {:?} (aggregate is not hosted)",
                 SquashType::from(*squash_type)
             ),
             Self::NotTopological(c) => {
@@ -199,10 +199,12 @@ pub struct CohortPlan {
 }
 
 fn squash_is_hosted(squash_type: u8) -> bool {
-    !matches!(
-        SquashType::from(squash_type),
-        SquashType::Hypotenuse | SquashType::HypotenuseV2 | SquashType::Mean
-    )
+    let squash = SquashType::from(squash_type);
+    !squash.is_aggregate()
+        || matches!(
+            squash,
+            SquashType::Minimum | SquashType::Maximum | SquashType::If
+        )
 }
 
 impl CohortPlan {
@@ -452,7 +454,7 @@ impl CohortPlan {
             let end = start + neuron.num_synapses as usize;
             if squash.is_aggregate() {
                 // MINIMUM / MAXIMUM / IF: the exact single-record rule, lane by
-                // lane (HYPOT/HYPOTv2/MEAN are refused by the planner).
+                // lane (other aggregates are refused by the planner).
                 for l in 0..R {
                     let v =
                         aggregate_activation(squash, neuron.bias, &synapses[start..end], |from| {
