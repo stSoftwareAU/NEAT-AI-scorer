@@ -11,8 +11,6 @@ on each pull request by the
 [Version Increment](./.github/workflows/version-increment.yml) workflow, so
 this changelog is the human-readable record of *what* changed between
 versions. Add new entries under `## [Unreleased]`; on release, rename that
-
-- Reclaim owned Cargo build output on success, failure and interruption while preserving active builds, shared targets and reusable data.
 section to the released version with its date.
 
 ## [Unreleased]
@@ -143,6 +141,12 @@ section to the released version with its date.
   `tests/scripts/markdown_lint_workflow.bats`.
 
 ### Changed
+
+- Reclaim owned Cargo build output on success, failure and interruption while
+  preserving active builds, shared targets and reusable data.
+
+- Pin shared core to released v0.30.2 and acknowledge its compaction migration
+  baseline. Production scoring remains pure; no local graph rewrites are added.
 
 - **One constant per `NEAT_SCORER_*` tuning env var (Issue #650).**
   `NEAT_SCORER_READ_BYTES`, `NEAT_SCORER_GPU_SCRATCH_BYTES`,
