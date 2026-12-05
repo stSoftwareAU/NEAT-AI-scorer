@@ -31,8 +31,8 @@ CANONICAL_BASE="https://raw.githubusercontent.com/stSoftwareAU/NEAT-AI-core/Deve
 # The canonical scripts, and the declaration each fetched file must contain to
 # be recognised as that script. bash 3.2 has no associative arrays, so the two
 # are parallel arrays walked by index.
-CANONICAL_NAMES=("runlib.sh" "family-pins.sh")
-CANONICAL_SENTINELS=("runlib_install" "family-pins")
+CANONICAL_NAMES=("runlib.sh" "family-pins.sh" "cargo-build-cleanup.sh")
+CANONICAL_SENTINELS=("runlib_install" "family-pins" "cargo_build_cleanup_init")
 
 SELECTED=""
 TARGET=""
@@ -45,7 +45,7 @@ Usage: family-sync.sh [--check] [--file NAME] [--source PATH] [--target PATH]
 
 Options:
   --check         Report a stale copy (exit 1) instead of refreshing it.
-  --file NAME     Sync only this canonical script (runlib.sh, family-pins.sh)
+  --file NAME     Sync only this canonical script (runlib.sh, family-pins.sh, cargo-build-cleanup.sh)
                   instead of every one of them.
   --source PATH   Read the canonical copy from PATH instead of fetching it
                   from NEAT-AI-core Develop (used by the tests). Implies a

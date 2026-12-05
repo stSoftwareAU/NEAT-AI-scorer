@@ -120,7 +120,7 @@ jobs:
           # see, and reporting that as "changed=false" would drop the sync
           # while the job stayed green.
           CHANGED_PATHS="$(git status --porcelain --untracked-files=all -- \
-            scripts/runlib.sh scripts/family-pins.sh \
+            scripts/runlib.sh scripts/family-pins.sh scripts/cargo-build-cleanup.sh \
             rust_scorer/Cargo.toml Cargo.lock)"
           if [ -z "$CHANGED_PATHS" ]; then
             echo "changed=false" >>"$GITHUB_OUTPUT"
@@ -173,7 +173,7 @@ jobs:
           # `-A` so a recreated (untracked) canonical script is staged too, and
           # explicit paths so nothing else in the tree can ride along.
           "$GIT" -c core.hooksPath=/dev/null add -A -- \
-            scripts/runlib.sh scripts/family-pins.sh \
+            scripts/runlib.sh scripts/family-pins.sh scripts/cargo-build-cleanup.sh \
             rust_scorer/Cargo.toml Cargo.lock
           "$GIT" -c core.hooksPath=/dev/null commit -m "chore: sync canonical family scripts and move the neat-core pin
 

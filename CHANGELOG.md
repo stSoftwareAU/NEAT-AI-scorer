@@ -142,6 +142,9 @@ section to the released version with its date.
 
 ### Changed
 
+- Reclaim owned Cargo build output on success, failure and interruption while
+  preserving active builds, shared targets and reusable data.
+
 - Pin shared core to released v0.30.2 and acknowledge its compaction migration
   baseline. Production scoring remains pure; no local graph rewrites are added.
 

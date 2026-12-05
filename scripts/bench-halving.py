@@ -9,6 +9,7 @@ import os
 import pathlib
 import platform
 import random
+import shutil
 import statistics
 import subprocess
 import sys
@@ -127,9 +128,20 @@ def environment():
     return {n: os.environ[n] for n in sorted(set(names)) if n in os.environ}
 
 
+def cleanup_fds():
+    """Retain the enclosing build owner's lock in compiling descendants."""
+    if os.environ.get("NEAT_CARGO_CLEANUP_ROOT"):
+        try:
+            os.fstat(9)
+            return (9,)
+        except OSError:
+            pass
+    return ()
+
+
 def checked_command(argv, seconds=30):
     result = subprocess.run(argv, cwd=ROOT, stdin=subprocess.DEVNULL,
-                            capture_output=True, text=True, timeout=seconds, check=False)
+                            capture_output=True, text=True, timeout=seconds, check=False, pass_fds=cleanup_fds())
     if result.returncode:
         raise ValueError(f"{argv[0]} exited {result.returncode}: {result.stderr.strip()}")
     return result.stdout
@@ -188,6 +200,15 @@ def prepare(args):
                   for split in ("calibration", "validation")}
         if hashes["calibration"] & hashes["validation"]:
             raise ValueError(f"calibration/validation {field} hashes overlap")
+    if not args.binary:
+        # Replay may happen in another invocation. Preserve only the final
+        # worker beside the manifest, independently of disposable Cargo output.
+        workers = pathlib.Path(args.manifest).resolve().parent / "halving-workers"
+        workers.mkdir(exist_ok=True)
+        installed = workers / sha256(binary)
+        if not installed.exists():
+            shutil.copy2(binary, installed)
+        binary = installed
     manifest = {
         "schema": "neat-halving-manifest/1", "protocol": dict(PROTOCOL, **native_protocol(binary)),
         "createdUtc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -295,7 +316,7 @@ def run(args):
                              "repetition": repetition, "order": order, "status": "failed"}
                     try:
                         child = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                               timeout=min(limits["trialSeconds"], remaining), check=False)
+                                               timeout=min(limits["trialSeconds"], remaining), check=False, pass_fds=cleanup_fds())
                         trial["stderr"] = child.stderr
                         trial["exitCode"] = child.returncode
                         observation = json.loads(child.stdout)
@@ -369,6 +390,11 @@ def main():
         parser.error("--synthetic-profile only applies with --synthetic-root")
     if args.command == "prepare" and args.config and args.synthetic_validation_base is not None:
         parser.error("--synthetic-validation-base only applies with --synthetic-root")
+    if (args.command == "prepare" and not args.binary
+            and os.environ.get("NEAT_CARGO_CLEANUP_ROOT") != str(ROOT.resolve())):
+        os.execvp("bash", ["bash", str(ROOT / "scripts/cargo-build-cleanup.sh"),
+                           str(ROOT), "--", sys.executable, str(pathlib.Path(__file__).resolve()),
+                           *sys.argv[1:]])
     try:
         if args.command == "prepare":
             prepare(args)

@@ -1,6 +1,10 @@
 """Deterministic protocol and statistics tests; native CLI tests cover the worker."""
 
 import importlib.util
+import argparse
+import json
+import shutil
+from unittest import mock
 import pathlib
 import tempfile
 import unittest
@@ -13,6 +17,54 @@ SPEC.loader.exec_module(DRIVER)
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_prepare_preserves_worker_for_replay_after_build_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            target = root / "cargo-target"
+            target.mkdir()
+            worker = target / "halving_bench"
+            worker.write_text("#!/bin/sh\necho worker\n")
+            worker.chmod(0o755)
+            cases = []
+            for split in ("calibration", "validation"):
+                creatures = root / split / "creatures"
+                data = root / split / "data"
+                creatures.mkdir(parents=True)
+                data.mkdir()
+                (creatures / "one.json").write_text(split)
+                (data / "one.bin").write_text(split)
+                cases.append({"id": split, "split": split, "kind": "synthetic",
+                              "creaturesDir": str(creatures), "dataDir": str(data)})
+            config = {"schema": "neat-halving-config/1", "cases": cases,
+                      "seeds": [0, 17, 101], "repetitions": 4, "cost": "MSE",
+                      "splitJustification": "independent cohorts",
+                      "limits": {"maxCorpusBytes": 1024, "maxRecordEvaluations": 10000,
+                                 "trialSeconds": 10, "totalSeconds": 120}}
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps(config))
+            manifest = root / "manifest.json"
+            args = argparse.Namespace(binary=None, synthetic_root=None,
+                                      config=str(config_path), manifest=str(manifest))
+
+            def command(argv, seconds=30):
+                if argv[0] == "cargo":
+                    return json.dumps({"reason": "compiler-artifact",
+                                       "target": {"name": "halving_bench"},
+                                       "executable": str(worker)})
+                return "fixture"
+
+            with mock.patch.object(DRIVER, "checked_command", side_effect=command), \
+                    mock.patch.object(DRIVER, "native_protocol", return_value={}), \
+                    mock.patch.object(DRIVER, "source_identity", return_value="source"), \
+                    mock.patch.object(DRIVER, "hardware", return_value={}):
+                DRIVER.prepare(args)
+            frozen = json.loads(manifest.read_text())
+            shutil.rmtree(target)
+            persisted = pathlib.Path(frozen["binary"])
+            self.assertEqual(persisted.read_text(), "#!/bin/sh\necho worker\n")
+            self.assertEqual(DRIVER.sha256(persisted), frozen["binarySha256"])
+            self.assertTrue(persisted.stat().st_mode & 0o111)
+
     def test_counterbalance_places_each_arm_in_each_position(self):
         orders = [DRIVER.arm_order(i) for i in range(4)]
         for position in range(4):

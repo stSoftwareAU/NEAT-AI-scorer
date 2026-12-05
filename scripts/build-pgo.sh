@@ -45,6 +45,13 @@ if [ -f "$HOME/.cargo/env" ]; then
   source "$HOME/.cargo/env"
 fi
 
+# The outer owner keeps Cargo scratch alive through the entire command, even
+# when this script installs its own EXIT trap for reports or temporary data.
+CLEANUP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+if [[ "${NEAT_CARGO_CLEANUP_ROOT:-}" != "$CLEANUP_ROOT" && "${1:-}" != --help && "${1:-}" != -h ]]; then
+  exec bash "$CLEANUP_ROOT/scripts/cargo-build-cleanup.sh" "$CLEANUP_ROOT" -- bash "${BASH_SOURCE[0]}" "$@"
+fi
+
 cd "$(dirname "$0")/.."
 REPO_ROOT="$(pwd)"
 
@@ -161,7 +168,7 @@ with open(path, "wb") as f:
 print(f"[fixture] {n_records} records at {path}")
 PY
 
-INSTRUMENTED_BIN="${REPO_ROOT}/target/pgo/rust_scorer"
+INSTRUMENTED_BIN="${CARGO_TARGET_DIR}/pgo/rust_scorer"
 
 echo "🛠  Phase 1/4: Building instrumented binary (-Cprofile-generate)"
 RUSTFLAGS="-Cprofile-generate=${PROFDATA_DIR}" \
@@ -191,5 +198,11 @@ RUSTFLAGS="-Cprofile-use=${PROFDATA_DIR}/merged.profdata -Cllvm-args=-pgo-warn-m
   cargo build --profile pgo -p rust_scorer --bin rust_scorer
 
 echo
-echo "✅ PGO binary ready: ${INSTRUMENTED_BIN}"
+# Keep the requested executable and training profiles; reclaim compiler output.
+FINAL_BIN="${REPO_ROOT}/target/pgo/rust_scorer"
+mkdir -p "$(dirname "$FINAL_BIN")"
+if [[ "$INSTRUMENTED_BIN" != "$FINAL_BIN" ]]; then
+  cp "$INSTRUMENTED_BIN" "$FINAL_BIN"
+fi
+echo "✅ PGO binary ready: ${FINAL_BIN}"
 echo "   Merged profile:  ${PROFDATA_DIR}/merged.profdata"

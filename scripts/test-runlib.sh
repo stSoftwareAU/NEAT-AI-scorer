@@ -13,6 +13,10 @@
 # Cross-platform: macOS bash 3.2, Ubuntu, AWS Linux.
 set -euo pipefail
 
+# Fixtures own their target selection, independent of an enclosing quality gate.
+unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR NEAT_CARGO_CLEANUP_ROOT
+
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUNLIB="${SCRIPT_DIR}/runlib.sh"
 WORK_DIR="$(mktemp -d)"
@@ -140,10 +144,10 @@ fi
 if [[ "\${1:-}" == "build" ]]; then
   case "${build_mode}" in
     ok)
-      mkdir -p "${fixture}/target/release"
+      mkdir -p "\${CARGO_TARGET_DIR:-${fixture}/target}/release"
       for target in rust_scorer float_scan_bench; do
-        printf '#!/bin/sh\necho scorer\n' >"${fixture}/target/release/\${target}"
-        chmod +x "${fixture}/target/release/\${target}"
+        printf '#!/bin/sh\necho scorer\n' >"\${CARGO_TARGET_DIR:-${fixture}/target}/release/\${target}"
+        chmod +x "\${CARGO_TARGET_DIR:-${fixture}/target}/release/\${target}"
       done
       exit 0
       ;;
@@ -233,7 +237,7 @@ assert_eq "the stamp carries the crate version" "9.9.9" \
   "$(cat "${HOME}/.cargo/bin/.rust_scorer.version")"
 assert_eq "target/ is removed after a successful install" "gone" \
   "$([[ -d "${FIXTURE}/target" ]] && echo present || echo gone)"
-assert_contains "the removal names the path freed" "${FIXTURE}/target" "${WORK_DIR}/install.err"
+assert_contains "the removal names the path freed" "bytes" "${WORK_DIR}/install.err"
 assert_contains "the build selects the crate bin" \
   "cargo build --release --package rust_scorer --bin rust_scorer" "${WORK_DIR}/cargo.log"
 assert_absent "no bench bin is built" "float_scan_bench" "${WORK_DIR}/cargo.log"
@@ -249,7 +253,7 @@ mkdir -p "${FIXTURE}/target/release"
 OUT="$(cd "${FIXTURE}" && bash "${RUNLIB}" 2>"${WORK_DIR}/failure.err")" && RC=0 || RC=$?
 assert_eq "a failed build exits non-zero" "1" "${RC}"
 assert_eq "stdout stays empty" "" "${OUT}"
-assert_eq "target/ is kept for the next attempt" "present" \
+assert_eq "pre-existing caller output is preserved" "present" \
   "$([[ -f "${FIXTURE}/target/release/keep-me" ]] && echo present || echo gone)"
 assert_eq "the previous stamp is untouched" "1.0.0" \
   "$(cat "${HOME}/.cargo/bin/.rust_scorer.version")"

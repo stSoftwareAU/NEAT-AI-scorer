@@ -177,6 +177,8 @@ teardown() {
   printf '#!/usr/bin/env bash\n# canonical family-pins\n_fp_die() { echo "family-pins: $*"; }\n' >"${FIXTURES}/family-pins.sh"
   printf '#!/usr/bin/env bash\n# stale runlib\nrunlib_install() { :; }\n' >"${FAKE_REPO}/scripts/runlib.sh"
   printf '#!/usr/bin/env bash\n# stale family-pins\n_fp_die() { echo "family-pins: $*"; }\n' >"${FAKE_REPO}/scripts/family-pins.sh"
+  printf '#!/usr/bin/env bash\ncargo_build_cleanup_init() { :; }\n' >"${FIXTURES}/cargo-build-cleanup.sh"
+  cp "${FIXTURES}/cargo-build-cleanup.sh" "${FAKE_REPO}/scripts/cargo-build-cleanup.sh"
   cp "$SYNC" "${FAKE_REPO}/scripts/family-sync.sh"
 
   # Stub curl: copy the fixture named by the URL's last path element.
@@ -215,6 +217,8 @@ STUB
   printf '#!/usr/bin/env bash\n# canonical family-pins\n_fp_die() { echo "family-pins: $*"; }\n' >"${FIXTURES}/family-pins.sh"
   printf '#!/usr/bin/env bash\n# stale runlib\nrunlib_install() { :; }\n' >"${FAKE_REPO}/scripts/runlib.sh"
   cp "${FIXTURES}/family-pins.sh" "${FAKE_REPO}/scripts/family-pins.sh"
+  printf '#!/usr/bin/env bash\ncargo_build_cleanup_init() { :; }\n' >"${FIXTURES}/cargo-build-cleanup.sh"
+  cp "${FIXTURES}/cargo-build-cleanup.sh" "${FAKE_REPO}/scripts/cargo-build-cleanup.sh"
   cp "$SYNC" "${FAKE_REPO}/scripts/family-sync.sh"
 
   cat >"${TMP_DIR}/bin/curl" <<'STUB'
@@ -240,5 +244,13 @@ STUB
   # The already-current copy is still visited and reported in the same run.
   [[ "$output" == *"scripts/family-pins.sh matches NEAT-AI-core Develop"* ]]
   run grep -q "stale runlib" "${FAKE_REPO}/scripts/runlib.sh"
+  [ "$status" -eq 0 ]
+}
+
+@test "the committed cleanup helper syncs byte-for-byte" {
+  CLEANUP="${BATS_TEST_DIRNAME}/../../scripts/cargo-build-cleanup.sh"
+  run "$SYNC" --source "$CLEANUP" --target "${TMP_DIR}/cargo-build-cleanup.sh"
+  [ "$status" -eq 0 ]
+  run cmp "$CLEANUP" "${TMP_DIR}/cargo-build-cleanup.sh"
   [ "$status" -eq 0 ]
 }

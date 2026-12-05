@@ -33,3 +33,6 @@
 # committed to this repo.
 /NEAT-AI-core/
 /NEAT-AI-core
+
+# Owned transient Cargo output (family cleanup).
+/.rust-build-targets/

@@ -48,6 +48,13 @@ if [ -f "$HOME/.cargo/env" ]; then
   source "$HOME/.cargo/env"
 fi
 
+# The outer owner keeps Cargo scratch alive through the entire command, even
+# when this script installs its own EXIT trap for reports or temporary data.
+CLEANUP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+if [[ "${NEAT_CARGO_CLEANUP_ROOT:-}" != "$CLEANUP_ROOT" && "${1:-}" != --help && "${1:-}" != -h ]]; then
+  exec bash "$CLEANUP_ROOT/scripts/cargo-build-cleanup.sh" "$CLEANUP_ROOT" -- bash "${BASH_SOURCE[0]}" "$@"
+fi
+
 cd "$(dirname "$0")/.."
 REPO_ROOT="$(pwd)"
 
@@ -96,7 +103,7 @@ done
 echo "🏗  Building rust_scorer with the profiling profile"
 cargo build --profile profiling -p rust_scorer --bin rust_scorer
 
-BIN="$REPO_ROOT/target/profiling/rust_scorer"
+BIN="$CARGO_TARGET_DIR/profiling/rust_scorer"
 if [ ! -x "$BIN" ]; then
   echo "❌ built binary not found at $BIN" >&2
   exit 1
