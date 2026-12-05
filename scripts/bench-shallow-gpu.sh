@@ -34,6 +34,7 @@
 # Requires `python3` (fixture generation + median arithmetic).
 set -euo pipefail
 
+
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 CREATURE_SPEC="${BENCH_SHALLOW_CREATURE:-}"
@@ -88,7 +89,14 @@ for c in "${CREATURES[@]}"; do
   fi
 done
 
-SCORER="${BENCH_SHALLOW_SCORER:-${REPO_ROOT}/target/release/rust_scorer}"
+# The outer owner keeps Cargo scratch alive through the entire command, even
+# when this script installs its own EXIT trap for reports or temporary data.
+CLEANUP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+if [[ "${NEAT_CARGO_CLEANUP_ROOT:-}" != "$CLEANUP_ROOT" && "${1:-}" != --help && "${1:-}" != -h ]]; then
+  exec bash "$CLEANUP_ROOT/scripts/cargo-build-cleanup.sh" "$CLEANUP_ROOT" -- bash "${BASH_SOURCE[0]}" "$@"
+fi
+
+SCORER="${BENCH_SHALLOW_SCORER:-${CARGO_TARGET_DIR}/release/rust_scorer}"
 if [ ! -x "$SCORER" ]; then
   echo "🛠  Building release scorer (missing: $SCORER)"
   if [ -f "$HOME/.cargo/env" ]; then

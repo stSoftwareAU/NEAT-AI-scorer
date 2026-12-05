@@ -11,6 +11,8 @@ on each pull request by the
 [Version Increment](./.github/workflows/version-increment.yml) workflow, so
 this changelog is the human-readable record of *what* changed between
 versions. Add new entries under `## [Unreleased]`; on release, rename that
+
+- Reclaim owned Cargo build output on success, failure and interruption while preserving active builds, shared targets and reusable data.
 section to the released version with its date.
 
 ## [Unreleased]

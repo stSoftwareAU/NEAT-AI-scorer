@@ -568,7 +568,9 @@ run_audit() {
 }
 
 run_build() {
-  if (cd "$REPO_DIR" && cargo build --release --workspace) >&2; then
+  local cleanup_helper
+  cleanup_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scripts/cargo-build-cleanup.sh"
+  if (cd "$REPO_DIR" && bash "$cleanup_helper" "$REPO_DIR" -- cargo build --release --workspace) >&2; then
     build_msg="ok"
     echo "build: ok"
     return 0
