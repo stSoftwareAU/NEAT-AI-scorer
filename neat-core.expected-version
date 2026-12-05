@@ -262,4 +262,12 @@
 # a clean `cargo clippy --workspace --all-targets --all-features -- -D
 # warnings` and the scorer test suite.
 
-0.27.0
+# 0.27.0 -> 0.30.2: consume the released canonical compaction migration.
+# Core 0.28.0 deprecated HYPOT variants; scorer already migrated its cohort
+# evaluator and fixtures in PR #692. Core 0.29.0 changed only version metadata.
+# Core 0.30.0 permits exact input-fed IDENTITY relay folds; only compaction
+# evidence calls compact_creature, while production scoring remains pure.
+# Core 0.30.1/0.30.2 add canonical rewrites and transports without changing the
+# scorer API. The full quality gate and compaction score-parity tests validate
+# this pin; no scoring implementation or CLI contract is changed here.
+0.30.2

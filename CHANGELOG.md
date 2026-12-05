@@ -142,6 +142,9 @@ section to the released version with its date.
 
 ### Changed
 
+- Pin shared core to released v0.30.2 and acknowledge its compaction migration
+  baseline. Production scoring remains pure; no local graph rewrites are added.
+
 - **One constant per `NEAT_SCORER_*` tuning env var (Issue #650).**
   `NEAT_SCORER_READ_BYTES`, `NEAT_SCORER_GPU_SCRATCH_BYTES`,
   `NEAT_SCORER_ACTIVATION_THREADS` and `NEAT_SCORER_FILE_THREADS` are now
