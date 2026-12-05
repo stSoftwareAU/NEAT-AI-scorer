@@ -12,6 +12,7 @@
 #   * env-var overrides (PGO_BYTES, LLVM_PROFDATA, PGO_PROFDATA_DIR) flow through.
 
 setup() {
+  unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR NEAT_CARGO_CLEANUP_ROOT
   SCRIPT_UNDER_TEST="${BATS_TEST_DIRNAME}/../../scripts/build-pgo.sh"
   [ -x "$SCRIPT_UNDER_TEST" ] || chmod +x "$SCRIPT_UNDER_TEST"
 
@@ -24,6 +25,7 @@ setup() {
 
   mkdir -p "${TMP_REPO}/scripts" "${TMP_REPO}/target/pgo"
   cp "$SCRIPT_UNDER_TEST" "${TMP_REPO}/scripts/build-pgo.sh"
+  cp "${BATS_TEST_DIRNAME}/../../scripts/cargo-build-cleanup.sh" "${TMP_REPO}/scripts/"
 
   TMP_BIN="${TMP_REPO}/.shim-bin"
   mkdir -p "$TMP_BIN"
@@ -33,12 +35,16 @@ setup() {
   # executable rust_scorer that just records each invocation in BIN_LOG.
   cat >"${TMP_BIN}/cargo" <<EOF
 #!/bin/bash
+if [[ "\$1" == metadata ]]; then
+  printf '{"target_directory":"%s"}\n' "${TMP_REPO}/target"
+  exit 0
+fi
 {
   echo "ARGS: \$*"
   echo "RUSTFLAGS=\${RUSTFLAGS:-unset}"
 } >>"${CARGO_LOG}"
-mkdir -p "${TMP_REPO}/target/pgo"
-cat >"${TMP_REPO}/target/pgo/rust_scorer" <<'BIN_EOF'
+mkdir -p "\${CARGO_TARGET_DIR}/pgo"
+cat >"\${CARGO_TARGET_DIR}/pgo/rust_scorer" <<'BIN_EOF'
 #!/bin/bash
 echo "RUN \$*" >>"${BIN_LOG}"
 # Simulate the instrumented binary writing a *.profraw file.
@@ -48,7 +54,7 @@ elif [ -d "${TMP_REPO}/target/pgo-profiles" ]; then
   : > "${TMP_REPO}/target/pgo-profiles/run.profraw"
 fi
 BIN_EOF
-chmod +x "${TMP_REPO}/target/pgo/rust_scorer"
+chmod +x "\${CARGO_TARGET_DIR}/pgo/rust_scorer"
 exit "\${SHIM_CARGO_EXIT:-0}"
 EOF
   chmod +x "${TMP_BIN}/cargo"

@@ -2647,7 +2647,6 @@ manually triggered workflow under `.github/workflows/`.
 
 Apache-2.0 — see `LICENSE`.
 
-
 ## Automatic Rust build cleanup
 
 The normal quality, benchmark and experiment scripts use the canonical

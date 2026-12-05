@@ -18,7 +18,6 @@ Run `python3 scripts/test_cargo_cleanup.py`, the local runlib contract tests,
 and shell syntax/lint checks. Full Rust/GPU gates require the repository toolchain
 and native dependencies.
 
-
 ## Validation results
 
 - The quality-entrypoint lifecycle suite passes all three tests (owned output

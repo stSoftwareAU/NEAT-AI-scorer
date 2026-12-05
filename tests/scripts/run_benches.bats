@@ -9,16 +9,25 @@
 #   * the script exits non-zero when `cargo bench` fails.
 
 setup() {
+  unset CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR NEAT_CARGO_CLEANUP_ROOT
   SCRIPT_UNDER_TEST="${BATS_TEST_DIRNAME}/../../scripts/run-benches.sh"
   [ -x "$SCRIPT_UNDER_TEST" ] || chmod +x "$SCRIPT_UNDER_TEST"
 
   TMP_BIN="$(mktemp -d)"
   export TMP_BIN
+  mkdir -p "${TMP_BIN}/repo/scripts"
+  cp "$SCRIPT_UNDER_TEST" "${TMP_BIN}/repo/scripts/run-benches.sh"
+  cp "${BATS_TEST_DIRNAME}/../../scripts/cargo-build-cleanup.sh" "${TMP_BIN}/repo/scripts/"
+  SCRIPT_UNDER_TEST="${TMP_BIN}/repo/scripts/run-benches.sh"
   CARGO_LOG="${TMP_BIN}/cargo-log"
   export CARGO_LOG
 
   cat >"${TMP_BIN}/cargo" <<EOF
 #!/bin/bash
+if [[ "\$1" == metadata ]]; then
+  printf '{"target_directory":"%s"}\n' "${TMP_BIN}/repo/target"
+  exit 0
+fi
 {
   echo "ARGS: \$*"
   echo "BENCH_SCORING_BYTES=\${BENCH_SCORING_BYTES:-unset}"

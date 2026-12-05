@@ -74,7 +74,7 @@ esac
                 self.assertEqual(Path(target).exists(), shared, result.stdout + result.stderr)
             self.assertEqual(keep.read_text(), "existing operator output")
             if shared:
-                self.assertIn("preserv", result.stderr.lower())
+                self.assertIn("preserving", result.stderr.lower())
             else:
                 self.assertIn("bytes", result.stderr)
 
