@@ -103,6 +103,12 @@ section to the released version with its date.
 
 ### Security
 
+- **`pin-project-lite` 0.2.18 → 0.2.19 (Issue #698).** 0.2.18 was yanked from
+  crates.io. The lockfile now resolves 0.2.19, which is not yanked and was
+  published on 2 December 2026, well past the 24-hour quarantine. The change came
+  from `cargo update -p pin-project-lite --precise 0.2.19`; that targeted update
+  moved no other package (the separate family-sync `neat-core` pin move to
+  v0.31.10 is recorded in its own commits).
 - **`rustix` 1.1.4 → 1.1.6 (RUSTSEC-2026-0486).** The xattr functions could mark
   unwritten bytes initialised for a zero-length buffer (unsound). The scorer
   does not call them; the bump clears the `cargo audit` warning.

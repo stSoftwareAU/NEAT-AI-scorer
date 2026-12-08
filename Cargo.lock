@@ -723,10 +723,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "neat-compact-f32"
+version = "0.31.10"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.31.10#44970d3673bef046fe1cb04cc3b0e3b972031472"
+
+[[package]]
 name = "neat-core"
-version = "0.31.8"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.31.8#bc52acadd2f5ad9052c6d0d66ed06bba8c306bd8"
+version = "0.31.10"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.31.10#44970d3673bef046fe1cb04cc3b0e3b972031472"
 dependencies = [
+ "neat-compact-f32",
  "serde",
  "serde_json",
  "wasm-bindgen",
@@ -890,9 +896,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -1075,7 +1081,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rust_scorer"
-version = "1.1.116"
+version = "1.1.117"
 dependencies = [
  "bytemuck",
  "clap",
