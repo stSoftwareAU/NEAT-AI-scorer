@@ -78,8 +78,10 @@ changes. The targeted lockfile diff (`ba189b2`):
   shows `yanked: false`, published 2026-12-02, and the same checksum as the
   lockfile. `cargo audit` on the targeted-fix lockfile (`ba189b2`) reports no
   yanked crate; it was not re-run on the post-sync graph (see Test Plan).
-  The targeted fix leaves `Cargo.toml` untouched, the sync changes only the
-  `neat-core` tag, so feature flags are unchanged, and `serde_json` stays at
+  The targeted fix leaves every `Cargo.toml` untouched; the sync and automated
+  commits change only the `neat-core` tag and the `rust_scorer` `version`
+  (1.1.116 to 1.1.117) in `rust_scorer/Cargo.toml`, so feature flags are
+  unchanged, and `serde_json` stays at
   1.0.157 with its `float_roundtrip` feature — reviewer: met
 - **met** — Run existing pre-merge quality checks, cargo audit, locked
   builds/tests and relevant numerical/serialization regression tests. No new
@@ -105,15 +107,14 @@ against `CONTRIBUTING.md`, where the project rules live.
 
 - **violation** — CONTRIBUTING.md "Coding standards" asks for Australian
   English in documentation — evidence:
-  `docs/archive/pr-summaries/pr-summary-698.md:122` ("serialization" in the
-  summary's own prose) — reason: fixed in this diff ("serialisation"; the
+  an earlier draft of this summary ("serialization" in its own prose) — reason: fixed in this diff ("serialisation"; the
   criterion quotes keep the issue's spelling).
 - **violation** — CONTRIBUTING.md "Pull request workflow" step 4 requires a
-  `CHANGELOG.md` entry under `## [Unreleased]` — evidence: `Cargo.lock:893` —
-  reason: fixed in this diff (`CHANGELOG.md:106-109`, `### Security` entry).
+  `CHANGELOG.md` entry under `## [Unreleased]` — evidence: `Cargo.lock:898` —
+  reason: fixed in this diff (`CHANGELOG.md:106-111`, `### Security` entry).
 - **violation** — CONTRIBUTING.md step 5 requires a PR summary at
   `docs/archive/pr-summaries/pr-summary-<issue>.md` — evidence:
-  `Cargo.lock:893` — reason: fixed in this diff (this file).
+  `Cargo.lock:898` — reason: fixed in this diff (this file).
 - **clean** — Checks the reviewer found compliant:
   - changelog placement and wording;
   - one PR summary at the right path;
