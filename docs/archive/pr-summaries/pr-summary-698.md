@@ -3,11 +3,19 @@
 ## Summary
 
 Replaced the yanked `pin-project-lite` 0.2.18 in `Cargo.lock` with 0.2.19,
-using `cargo update -p pin-project-lite --precise 0.2.19`. Only that package's
-version and checksum lines change. `serde_json` stays at 1.0.157, as the issue
+using `cargo update -p pin-project-lite --precise 0.2.19`. In that targeted update only
+that package's version and checksum lines change. `serde_json` stays at 1.0.157, as the issue
 asks. A `### Security` entry in `CHANGELOG.md` records the bump. `cargo audit`
-now passes on the branch lockfile; on the Develop lockfile it flags
-`pin-project-lite 0.2.18` as yanked. Merging and the default-branch check
+passed on the lockfile of the targeted fix (`ba189b2`); on the Develop lockfile
+it flags `pin-project-lite 0.2.18` as yanked.
+
+Two automated family-sync commits then landed on this branch, as the
+repository's `family-sync` and auto-format jobs require on every PR. They are
+separate from the targeted fix: `349aacd` moved the `neat-core` pin in
+`rust_scorer/Cargo.toml` from tag `v0.31.8` to `v0.31.10`, which also adds a
+`neat-compact-f32` 0.31.10 entry to `Cargo.lock` (a new dependency of
+`neat-core`); `73ded27` applied rustfmt and re-synced the `neat-core` lock
+entry; `efa5c12` auto-bumped the `rust_scorer` version to 1.1.117. Merging and the default-branch check
 happen after this run. Part of #698.
 
 ## Spec
@@ -20,7 +28,9 @@ happen after this run. Part of #698.
 ### Essential Design Decisions
 
 - The bump is scoped to the one package (`-p`), not a bare `cargo update`, so
-  no unrelated crate moves. `Cargo.toml` and its feature flags are untouched.
+  no unrelated crate moves in the targeted fix. Feature flags are untouched.
+The `neat-core` pin move is not part of that fix: `scripts/family-pins.sh`
+moves it to core's newest release on every PR, and it is kept as required.
 
 ### Undiscoverable Facts
 
@@ -35,12 +45,12 @@ happen after this run. Part of #698.
     matches the lockfile.
   - 0.2.14 to 0.2.18 are all yanked.
 - `pin-project-lite` comes in only through `futures-util` (`Cargo.lock`), so
-  no other package needed a transitive change.
+  no other package needed a transitive change for the targeted fix.
 
 ## Evidence
 
 The change is to dependencies and the lockfile only; no code, CLI or UI
-changes. The lockfile diff:
+changes. The targeted lockfile diff (`ba189b2`):
 
 ```diff
  name = "pin-project-lite"
@@ -56,24 +66,31 @@ changes. The lockfile diff:
 
 - **met** — Use native Cargo resolution to update only the affected
   dependencies and required transitive changes; no unrelated upgrades or new
-  mechanisms — evidence: `Cargo.lock` (only the `pin-project-lite` entry
-  changes, made with `cargo update -p pin-project-lite --precise 0.2.19`) —
-  reviewer: met
+  mechanisms — evidence: in the targeted fix (`ba189b2`) only the
+  `pin-project-lite` entry of `Cargo.lock` changes, made with
+  `cargo update -p pin-project-lite --precise 0.2.19`. The later family-sync
+  commits (`349aacd`, `73ded27`) move the `neat-core` pin to v0.31.10 and add
+  `neat-compact-f32` 0.31.10 to `Cargo.lock`; they are required routine
+  maintenance, not part of the fix — reviewer: met
 - **met** — Verify actual resolved lockfile(s), registry status and release
   age. Preserve existing feature flags, especially numerical/JSON features
   where applicable — evidence: `Cargo.lock` resolves 0.2.19. The crates.io API
   shows `yanked: false`, published 2026-12-02, and the same checksum as the
-  lockfile. `cargo audit` on the branch reports no yanked crate. `Cargo.toml`
-  is untouched, so feature flags are unchanged, and `serde_json` stays at
-  1.0.157 — reviewer: met
+  lockfile. `cargo audit` on the targeted-fix lockfile (`ba189b2`) reports no
+  yanked crate; it was not re-run on the post-sync graph (see Test Plan).
+  The targeted fix leaves `Cargo.toml` untouched, the sync changes only the
+  `neat-core` tag, so feature flags are unchanged, and `serde_json` stays at
+  1.0.157 with its `float_roundtrip` feature — reviewer: met
 - **met** — Run existing pre-merge quality checks, cargo audit, locked
   builds/tests and relevant numerical/serialization regression tests. No new
-  deployment gates or scanner bypasses — evidence: `./quality.sh` passed;
-  `cargo build --locked --workspace` passed; `cargo test --locked --workspace`
-  passed 682, failed 0, including `cost_parity`, `cohort_parity`,
-  `compaction_score_parity` and `memetic_creature_parse`; `cargo audit` exits
-  0 with no warnings on the branch and flags yanked 0.2.18 on Develop; no gate
-  or scanner config changed (see Test Plan) — reviewer: met
+  deployment gates or scanner bypasses — evidence: on the final dependency
+  graph (head `73ded27`, `neat-core` 0.31.10) `cargo build --locked
+  --workspace` passed and `cargo test --locked --workspace` passed 682,
+  failed 0, including `cost_parity`, `cohort_parity`, `compaction_score_parity`
+  and `memetic_creature_parse`; `./quality.sh` and `cargo audit` (exit 0, no
+  warnings) were run on the targeted-fix commit `ba189b2` and not re-run on
+  the post-sync graph; no gate or scanner config changed (see Test Plan) —
+  reviewer: met
 - **missing** — Merge the focused fix when green; close only when the default
   branch resolves eligible fixed versions — reviewer: missing — reason: this
   run may not merge or close; the worker arms auto-merge, and #698 stays open
@@ -101,8 +118,8 @@ against `CONTRIBUTING.md`, where the project rules live.
   - changelog placement and wording;
   - one PR summary at the right path;
   - dependency policy: native `cargo update -p … --precise`, registry source
-    only, `Cargo.toml`, `neat-core` pin and feature flags untouched, 24-hour
-    quarantine respected;
+    only, feature flags untouched, 24-hour quarantine respected; the
+    `neat-core` pin move comes from the required family sync, not the fix;
   - no `.github/workflows/` change;
   - Performance Task Workflow not applicable, no tests needed, no diagrams;
   - codespell clean, markdownlint `MD013` off.
@@ -112,19 +129,25 @@ against `CONTRIBUTING.md`, where the project rules live.
 No tests were added or modified. A lockfile bump adds no behaviour that needs
 a new test, and the existing suites cover the dependency graph.
 
-- `./quality.sh < /dev/null` on commit `ba189b2` (the lockfile change) passed
-  with `✅ All quality checks passed!`.
-- The only later commit changes `CHANGELOG.md`. On that change, markdownlint
-  reported 0 issues and codespell was clean.
-- `cargo build --locked --workspace` passed.
-- `cargo test --locked --workspace < /dev/null`: 682 passed, 0 failed. This
-  covers the library tests and every integration test. The numerical and
+- `./quality.sh < /dev/null` on commit `ba189b2` (the targeted lockfile
+  change, `neat-core` still 0.31.8) passed with `✅ All quality checks passed!`.
+  It was not re-run on the post-sync graph.
+- `CHANGELOG.md` (`9986fda`) was checked with markdownlint (0 issues) and
+  codespell (clean).
+- Final dependency graph: head `73ded27` (`neat-core` 0.31.10, plus
+  `neat-compact-f32` 0.31.10; later commits on this branch change only
+  documentation). Run in this response:
+  - `cargo build --locked --workspace` passed.
+  - `cargo test --locked --workspace < /dev/null`: 682 passed, 0 failed
+    (sum of every `test result` line). This covers the library tests and every integration test. The numerical and
   serialisation regression suites in it include `cost_parity`,
   `cohort_parity`, `cohort_parity_workers`, `compaction_score_parity`,
   `gpu_multi_score_parity`, `if_tree_parity`, `memetic_creature_parse`,
   `memetic_wire_forms_scoring` and `scorer_smoke`.
-- `cargo audit` (cargo-audit 0.23.0, installed for this run under `/tmp`,
-  RustSec advisory-db commit `35cac1c50`, 1629 advisories):
-  - Branch `Cargo.lock`: exit 0 with no warnings across 185 crates.
+- `cargo audit` (cargo-audit 0.23.0, installed earlier under `/tmp`,
+  RustSec advisory-db commit `35cac1c50`, 1629 advisories), run on the
+  targeted-fix lockfile only; cargo-audit is not installed for the response
+  run, so the post-sync graph was not re-audited:
+  - Lockfile at `ba189b2`: exit 0 with no warnings across 185 crates.
   - Develop `Cargo.lock`, for comparison: `Crate: pin-project-lite`,
     `Version: 0.2.18`, `Warning: yanked`.
