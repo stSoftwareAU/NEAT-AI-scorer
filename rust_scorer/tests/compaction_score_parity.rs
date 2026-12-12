@@ -62,7 +62,7 @@ fn score_alone(creature: &CreatureExport) -> ScoreResult {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         &SampleSpec::full(),
     )
     .expect("directory scoring");

@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::cost::CostKind;
+use crate::cost::Cost;
 use crate::gpu::{self, GpuBackendLabel, GpuContext, GpuMode, ScoringPath};
 use crate::multi_score;
 
@@ -22,7 +22,7 @@ pub(super) type GpuSelection = (GpuBackendLabel, Arc<GpuContext>);
 /// A message naming the conflicting flags.
 pub(super) fn validate_flag_combinations(
     mode: GpuMode,
-    cost: CostKind,
+    cost: Cost,
     race_stdio: bool,
     creature_stdin: bool,
 ) -> Result<(), String> {
@@ -53,11 +53,12 @@ pub(super) fn validate_flag_combinations(
     // before adapter selection so the error always mentions the unsupported
     // cost, even on machines without a GPU. `--gpu auto` (the default) falls
     // back to CPU instead; `--gpu off` never touches the GPU and is fine.
+    // The kernels have no per-output weights either, so `--output-weights`
+    // under `--gpu on` is refused the same way.
     if matches!(mode, GpuMode::On) && !cost.gpu_supported() {
         return Err(format!(
-            "GPU kernel not implemented for cost {}: the batched/scratch kernels host MSE, RMSE \
-             and MAE only (use --gpu auto to silently fall back to CPU, or --gpu off to skip GPU detection)",
-            cost.as_str()
+            "GPU kernel not implemented for cost {cost}: the batched/scratch kernels host unweighted \
+             MSE, RMSE and MAE only (use --gpu auto to silently fall back to CPU, or --gpu off to skip GPU detection)"
         ));
     }
     Ok(())
@@ -164,11 +165,7 @@ pub(super) struct DirectoryGpuPlan {
 
 /// Route a creatures directory: `Off` ⇒ CPU, `On` ⇒ GPU, `Auto` ⇒ cost- and
 /// topology-aware (Issues #83, #205, #317, #467). Never creates a GPU device.
-pub(super) fn plan_directory(
-    mode: GpuMode,
-    cost: CostKind,
-    creature_dir: &Path,
-) -> DirectoryGpuPlan {
+pub(super) fn plan_directory(mode: GpuMode, cost: Cost, creature_dir: &Path) -> DirectoryGpuPlan {
     let mut notes = Vec::new();
     // Issue #205: name a non-GPU cost as the reason for an `auto` CPU fallback.
     notes.extend(gpu::auto_cost_fallback_note(
@@ -237,6 +234,7 @@ pub(super) fn resolve_directory_gpu(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cost::CostKind;
     use crate::fixture_json::{creature_envelope, neuron_json, synapse_json};
 
     const CPU_ONLY_COSTS: [CostKind; 5] = [
@@ -272,30 +270,30 @@ mod tests {
     fn validate_accepts_every_honourable_combination() {
         for mode in [GpuMode::Off, GpuMode::Auto, GpuMode::On] {
             for cost in [CostKind::Mse, CostKind::Rmse, CostKind::Mae] {
-                validate_flag_combinations(mode, cost, false, false).expect("GPU cost");
-                validate_flag_combinations(mode, cost, false, true).expect("stdin");
+                validate_flag_combinations(mode, cost.into(), false, false).expect("GPU cost");
+                validate_flag_combinations(mode, cost.into(), false, true).expect("stdin");
             }
         }
         for cost in CPU_ONLY_COSTS {
-            validate_flag_combinations(GpuMode::Auto, cost, true, false).expect("auto race");
-            validate_flag_combinations(GpuMode::Off, cost, true, false).expect("off race");
+            validate_flag_combinations(GpuMode::Auto, cost.into(), true, false).expect("auto race");
+            validate_flag_combinations(GpuMode::Off, cost.into(), true, false).expect("off race");
         }
     }
 
     #[test]
     fn validate_refuses_race_stdio_with_creature_stdin() {
-        let err = validate_flag_combinations(GpuMode::Auto, CostKind::Mse, true, true)
+        let err = validate_flag_combinations(GpuMode::Auto, CostKind::Mse.into(), true, true)
             .expect_err("race + stdin");
         assert!(err.contains("--creature-stdin"), "{err}");
         // Checked first: the stdin conflict wins over `--gpu on`.
-        let err = validate_flag_combinations(GpuMode::On, CostKind::Mse, true, true)
+        let err = validate_flag_combinations(GpuMode::On, CostKind::Mse.into(), true, true)
             .expect_err("race + stdin + on");
         assert!(err.contains("--creature-stdin"), "{err}");
     }
 
     #[test]
     fn validate_refuses_race_stdio_with_gpu_on() {
-        let err = validate_flag_combinations(GpuMode::On, CostKind::Mse, true, false)
+        let err = validate_flag_combinations(GpuMode::On, CostKind::Mse.into(), true, false)
             .expect_err("race + on");
         assert!(err.contains("no GPU kernel"), "{err}");
     }
@@ -303,7 +301,7 @@ mod tests {
     #[test]
     fn validate_refuses_gpu_on_with_cpu_only_cost() {
         for cost in CPU_ONLY_COSTS {
-            let err = validate_flag_combinations(GpuMode::On, cost, false, false)
+            let err = validate_flag_combinations(GpuMode::On, cost.into(), false, false)
                 .expect_err("on + CPU-only cost");
             assert!(err.contains(cost.as_str()), "must name the cost: {err}");
         }
@@ -321,7 +319,7 @@ mod tests {
     fn plan_off_and_on_ignore_topology() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = dir_with(&tmp, &creature_json(300, 300));
-        let off = plan_directory(GpuMode::Off, CostKind::Mape, &dir);
+        let off = plan_directory(GpuMode::Off, CostKind::Mape.into(), &dir);
         assert_eq!(
             off,
             DirectoryGpuPlan {
@@ -329,7 +327,7 @@ mod tests {
                 notes: vec![]
             }
         );
-        let on = plan_directory(GpuMode::On, CostKind::Mse, &dir);
+        let on = plan_directory(GpuMode::On, CostKind::Mse.into(), &dir);
         assert_eq!(
             on,
             DirectoryGpuPlan {
@@ -343,17 +341,42 @@ mod tests {
     fn plan_auto_cpu_only_cost_falls_back_with_cost_note() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = dir_with(&tmp, &creature_json(2, 1));
-        let plan = plan_directory(GpuMode::Auto, CostKind::Hinge, &dir);
+        let plan = plan_directory(GpuMode::Auto, CostKind::Hinge.into(), &dir);
         assert!(!plan.want_gpu);
         assert_eq!(plan.notes.len(), 1, "{:?}", plan.notes);
         assert!(plan.notes[0].contains("cost HINGE"), "{:?}", plan.notes);
+    }
+
+    /// The kernels have no per-output weights: a weighted MSE run is refused
+    /// under `--gpu on`, and `auto` routes it to the CPU with a note naming
+    /// the weights, even for a GPU-favourable pool.
+    #[test]
+    fn output_weights_never_route_to_the_gpu() {
+        static WEIGHTS: [f32; 1] = [2.0];
+        let weighted = Cost::weighted(CostKind::Mse, &WEIGHTS).unwrap();
+        let err = validate_flag_combinations(GpuMode::On, weighted, false, false)
+            .expect_err("--gpu on cannot honour output weights");
+        assert!(err.contains("MSE with output weights"), "{err}");
+        validate_flag_combinations(GpuMode::Auto, weighted, false, false).expect("auto");
+        validate_flag_combinations(GpuMode::Off, weighted, false, false).expect("off");
+
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = dir_with(&tmp, &creature_json(2, 1));
+        let plan = plan_directory(GpuMode::Auto, weighted, &dir);
+        assert!(!plan.want_gpu);
+        assert_eq!(plan.notes.len(), 1, "{:?}", plan.notes);
+        assert!(
+            plan.notes[0].contains("cost MSE with output weights"),
+            "{:?}",
+            plan.notes
+        );
     }
 
     #[test]
     fn plan_auto_all_private_pool_wants_gpu_silently() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = dir_with(&tmp, &creature_json(2, 1));
-        let plan = plan_directory(GpuMode::Auto, CostKind::Mse, &dir);
+        let plan = plan_directory(GpuMode::Auto, CostKind::Mse.into(), &dir);
         assert_eq!(
             plan,
             DirectoryGpuPlan {
@@ -369,7 +392,7 @@ mod tests {
     fn plan_auto_deep_scratch_pool_falls_back_with_topology_note() {
         let tmp = tempfile::tempdir().expect("tempdir");
         let dir = dir_with(&tmp, &creature_json(300, 300));
-        let plan = plan_directory(GpuMode::Auto, CostKind::Mse, &dir);
+        let plan = plan_directory(GpuMode::Auto, CostKind::Mse.into(), &dir);
         assert!(!plan.want_gpu);
         assert_eq!(plan.notes.len(), 1, "{:?}", plan.notes);
         assert!(

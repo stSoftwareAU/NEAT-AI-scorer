@@ -73,14 +73,14 @@ fn half_rate_scores_stratified_subsample() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("full score");
     let sampled = score_from_creature_dir_sampled(
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         &SampleSpec::new(0.5, 0).unwrap(),
     )
     .expect("sampled score");
@@ -117,14 +117,14 @@ fn rate_one_matches_full_corpus() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("full score");
     let rate_one = score_from_creature_dir_sampled(
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         &SampleSpec::new(1.0, 0).unwrap(),
     )
     .expect("rate-one score");

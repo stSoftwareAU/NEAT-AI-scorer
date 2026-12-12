@@ -28,7 +28,7 @@ use std::time::Instant;
 
 use neat_core::network::CompiledNetwork;
 
-use crate::cost::{CostKind, accumulate_cost_sum};
+use crate::cost::{Cost, accumulate_cost_sum};
 use crate::creature_width::validate_observation_width;
 use crate::sampling::SampleSpec;
 
@@ -173,7 +173,7 @@ pub struct SufficientStats {
 
 impl SufficientStats {
     /// Mean error under `cost`, or `None` when no records have been seen.
-    pub fn mean(&self, cost: CostKind) -> Option<f64> {
+    pub fn mean(&self, cost: Cost) -> Option<f64> {
         if self.record_count == 0 {
             None
         } else {
@@ -313,7 +313,7 @@ fn check_inputs(nets: &[CompiledNetwork], corpus: &PackedCorpus<'_>) -> Result<u
 }
 
 fn score(
-    cost: CostKind,
+    cost: Cost,
     net: &mut CompiledNetwork,
     chunk: &[f32],
     corpus: &PackedCorpus<'_>,
@@ -337,7 +337,7 @@ fn score(
 /// # Errors
 /// When `nets` is empty, the corpus is invalid, or scoring fails.
 pub fn run_full(
-    cost: CostKind,
+    cost: Cost,
     nets: &mut [CompiledNetwork],
     corpus: PackedCorpus<'_>,
 ) -> Result<ArmOutcome, String> {
@@ -378,7 +378,7 @@ pub fn run_full(
 /// When `nets` is empty, the corpus is invalid, a rate is rejected by
 /// [`SampleSpec::new`], or scoring fails.
 pub fn run_independent_screening(
-    cost: CostKind,
+    cost: Cost,
     nets: &mut [CompiledNetwork],
     corpus: PackedCorpus<'_>,
     plan: &RungPlan,
@@ -450,7 +450,7 @@ pub fn run_independent_screening(
 /// # Errors
 /// When `nets` is empty, the corpus is invalid, or scoring fails.
 pub fn run_cached_halving(
-    cost: CostKind,
+    cost: Cost,
     nets: &mut [CompiledNetwork],
     corpus: PackedCorpus<'_>,
     plan: &RungPlan,
@@ -465,7 +465,7 @@ pub fn run_cached_halving(
 /// # Errors
 /// When candidates or corpus are invalid, or scoring yields a non-finite loss.
 pub fn run_nested_uncached(
-    cost: CostKind,
+    cost: Cost,
     nets: &mut [CompiledNetwork],
     corpus: PackedCorpus<'_>,
     plan: &RungPlan,
@@ -475,7 +475,7 @@ pub fn run_nested_uncached(
 }
 
 fn run_nested(
-    cost: CostKind,
+    cost: Cost,
     nets: &mut [CompiledNetwork],
     corpus: PackedCorpus<'_>,
     plan: &RungPlan,
@@ -680,6 +680,7 @@ pub fn verify_full_match(arm: &ArmOutcome, full: &ArmOutcome) -> Result<f64, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cost::CostKind;
     use crate::if_tree_fixture::{TreeSpec, corpus_records, tree_creature_json};
     use clap::ValueEnum;
     use neat_core::creature::{compile_creature, parse_creature_json};
@@ -828,7 +829,7 @@ mod tests {
         let inc = rung_increments(RECORDS, &plan, 5);
         let mut net = nets().remove(3);
         for &cost in CostKind::value_variants() {
-            let whole = accumulate_cost_sum(cost, &mut net, &recs, 4, 1, true).unwrap();
+            let whole = accumulate_cost_sum(cost.into(), &mut net, &recs, 4, 1, true).unwrap();
             assert!(whole.is_finite(), "{cost:?} produced {whole}");
             let mut split = 0.0;
             for v in &inc {
@@ -837,7 +838,7 @@ mod tests {
                     buf.extend_from_slice(&recs[i * 5..(i + 1) * 5]);
                 }
                 if !buf.is_empty() {
-                    split += accumulate_cost_sum(cost, &mut net, &buf, 4, 1, true).unwrap();
+                    split += accumulate_cost_sum(cost.into(), &mut net, &buf, 4, 1, true).unwrap();
                 }
             }
             let dev = (whole - split).abs() / whole.abs().max(1e-12);
@@ -855,8 +856,8 @@ mod tests {
         let plan = RungPlan::issue_680_default();
         for &cost in CostKind::value_variants() {
             let mut ns = nets();
-            let full = run_full(cost, &mut ns, c).unwrap();
-            let cached = run_cached_halving(cost, &mut ns, c, &plan, 11).unwrap();
+            let full = run_full(cost.into(), &mut ns, c).unwrap();
+            let cached = run_cached_halving(cost.into(), &mut ns, c, &plan, 11).unwrap();
             verify_full_match(&cached, &full).unwrap_or_else(|e| panic!("{cost:?}: {e}"));
             let sel = cached.selected;
             let (a, b) = (
@@ -873,9 +874,9 @@ mod tests {
         let c = corpus(&recs);
         let plan = RungPlan::issue_680_default();
         let mut ns = nets();
-        let full = run_full(CostKind::Mse, &mut ns, c).unwrap();
-        let cached = run_cached_halving(CostKind::Mse, &mut ns, c, &plan, 0).unwrap();
-        let indep = run_independent_screening(CostKind::Mse, &mut ns, c, &plan, 0).unwrap();
+        let full = run_full(CostKind::Mse.into(), &mut ns, c).unwrap();
+        let cached = run_cached_halving(CostKind::Mse.into(), &mut ns, c, &plan, 0).unwrap();
+        let indep = run_independent_screening(CostKind::Mse.into(), &mut ns, c, &plan, 0).unwrap();
         assert_eq!(full.record_evaluations, (CANDIDATES * RECORDS) as u64);
         assert_eq!(cached.record_evaluations, 4959);
         assert_eq!(indep.record_evaluations, 6109);
@@ -908,8 +909,8 @@ mod tests {
         let c = corpus(&recs);
         let plan = RungPlan::new(vec![1.0], 2).unwrap();
         let mut ns = nets();
-        let full = run_full(CostKind::Mse, &mut ns, c).unwrap();
-        let cached = run_cached_halving(CostKind::Mse, &mut ns, c, &plan, 3).unwrap();
+        let full = run_full(CostKind::Mse.into(), &mut ns, c).unwrap();
+        let cached = run_cached_halving(CostKind::Mse.into(), &mut ns, c, &plan, 3).unwrap();
         assert_eq!(cached.selected, full.selected);
         assert_eq!(cached.record_evaluations, (CANDIDATES * RECORDS) as u64);
     }
@@ -921,8 +922,8 @@ mod tests {
         let plan = RungPlan::issue_680_default();
         let mut ns = nets();
         // rank(0, 1) = 0.5: all three early strata are empty.
-        let cached = run_cached_halving(CostKind::Mse, &mut ns, c, &plan, 1).unwrap();
-        let full = run_full(CostKind::Mse, &mut ns, c).unwrap();
+        let cached = run_cached_halving(CostKind::Mse.into(), &mut ns, c, &plan, 1).unwrap();
+        let full = run_full(CostKind::Mse.into(), &mut ns, c).unwrap();
         assert_eq!(cached.rung_survivors, vec![CANDIDATES; 4]);
         assert_eq!(cached.eliminated_at, vec![None; CANDIDATES]);
         assert_eq!(cached.selected, full.selected);
@@ -933,10 +934,10 @@ mod tests {
     fn non_finite_corpus_and_full_reference_are_refused() {
         let mut recs = records();
         let mut ns = nets();
-        assert!(run_full(CostKind::Mse, &mut ns, corpus(&recs)).is_ok());
+        assert!(run_full(CostKind::Mse.into(), &mut ns, corpus(&recs)).is_ok());
         recs[4] = f32::NAN;
         assert_eq!(
-            run_full(CostKind::Mse, &mut ns, corpus(&recs)).unwrap_err(),
+            run_full(CostKind::Mse.into(), &mut ns, corpus(&recs)).unwrap_err(),
             "non-finite corpus value at offset 4"
         );
         let arm = outcome(Arm::Full, 0, vec![None], vec![Some(1.0)]);
@@ -956,7 +957,7 @@ mod tests {
         let net = nets().remove(0);
         let mut ns = vec![net; 12];
         let result = run_cached_halving(
-            CostKind::Rmse,
+            CostKind::Rmse.into(),
             &mut ns,
             corpus(&recs),
             &RungPlan::issue_680_default(),
@@ -989,9 +990,9 @@ mod tests {
             error_sum: 25.0,
             record_count: 2,
         };
-        assert_eq!(stats.mean(CostKind::Mse), Some(12.5));
-        assert_eq!(stats.mean(CostKind::Rmse), Some(12.5_f64.sqrt()));
-        assert_eq!(SufficientStats::default().mean(CostKind::Rmse), None);
+        assert_eq!(stats.mean(CostKind::Mse.into()), Some(12.5));
+        assert_eq!(stats.mean(CostKind::Rmse.into()), Some(12.5_f64.sqrt()));
+        assert_eq!(SufficientStats::default().mean(CostKind::Rmse.into()), None);
     }
 
     #[test]
@@ -1001,8 +1002,8 @@ mod tests {
         let plan = RungPlan::issue_680_default();
         for &cost in CostKind::value_variants() {
             let mut ns = nets();
-            let cached = run_cached_halving(cost, &mut ns, c, &plan, 11).unwrap();
-            let uncached = run_nested_uncached(cost, &mut ns, c, &plan, 11).unwrap();
+            let cached = run_cached_halving(cost.into(), &mut ns, c, &plan, 11).unwrap();
+            let uncached = run_nested_uncached(cost.into(), &mut ns, c, &plan, 11).unwrap();
             assert_eq!(cached.selected, uncached.selected, "{cost:?}");
             assert_eq!(cached.eliminated_at, uncached.eliminated_at, "{cost:?}");
             let increments = rung_increments(RECORDS, &plan, 11);
@@ -1025,18 +1026,18 @@ mod tests {
         let plan = RungPlan::issue_680_default();
         let mut none: Vec<CompiledNetwork> = Vec::new();
         assert_eq!(
-            run_full(CostKind::Mse, &mut none, corpus(&recs)).unwrap_err(),
+            run_full(CostKind::Mse.into(), &mut none, corpus(&recs)).unwrap_err(),
             "no candidate networks to score"
         );
         let mut ns = nets();
-        let err =
-            run_cached_halving(CostKind::Mse, &mut ns, corpus(&recs[..7]), &plan, 0).unwrap_err();
+        let err = run_cached_halving(CostKind::Mse.into(), &mut ns, corpus(&recs[..7]), &plan, 0)
+            .unwrap_err();
         assert_eq!(
             err,
             "corpus length 7 is not a whole multiple of the record width 5"
         );
-        let err =
-            run_independent_screening(CostKind::Mse, &mut ns, corpus(&[]), &plan, 0).unwrap_err();
+        let err = run_independent_screening(CostKind::Mse.into(), &mut ns, corpus(&[]), &plan, 0)
+            .unwrap_err();
         assert_eq!(err, "corpus has zero records");
     }
 
@@ -1045,7 +1046,7 @@ mod tests {
         let recs = records();
         let plan = RungPlan::issue_680_default();
         // Positive control through a public arm.
-        assert!(run_full(CostKind::Mse, &mut nets(), corpus(&recs)).is_ok());
+        assert!(run_full(CostKind::Mse.into(), &mut nets(), corpus(&recs)).is_ok());
         let wrong_inputs = PackedCorpus {
             num_inputs: 3,
             num_outputs: 2,
@@ -1069,10 +1070,10 @@ mod tests {
         for (bad, message) in cases {
             // Every arm refuses the mismatched candidate before scoring it.
             let arms: [Result<ArmOutcome, String>; 4] = [
-                run_full(CostKind::Mse, &mut nets(), bad),
-                run_independent_screening(CostKind::Mse, &mut nets(), bad, &plan, 0),
-                run_nested_uncached(CostKind::Mse, &mut nets(), bad, &plan, 5),
-                run_cached_halving(CostKind::Mse, &mut nets(), bad, &plan, 5),
+                run_full(CostKind::Mse.into(), &mut nets(), bad),
+                run_independent_screening(CostKind::Mse.into(), &mut nets(), bad, &plan, 0),
+                run_nested_uncached(CostKind::Mse.into(), &mut nets(), bad, &plan, 5),
+                run_cached_halving(CostKind::Mse.into(), &mut nets(), bad, &plan, 5),
             ];
             for (arm, result) in arms.into_iter().enumerate() {
                 assert_eq!(result.unwrap_err(), message, "arm {arm}");

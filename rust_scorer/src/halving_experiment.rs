@@ -18,7 +18,7 @@ use neat_core::training_data::find_bin_files;
 use serde::Serialize;
 
 use crate::corpus_guard::assert_records_aligned;
-use crate::cost::CostKind;
+use crate::cost::{Cost, CostKind};
 use crate::gpu::GpuBackendLabel;
 use crate::halving::{
     Arm, ArmOutcome, Audit, FULL_MATCH_REL_TOLERANCE, PackedCorpus, RungPlan, audit,
@@ -286,15 +286,16 @@ fn run(cli: &Cli) -> Result<Report, String> {
     };
     let plan = RungPlan::issue_680_default();
     let mut outcomes = Vec::new();
+    let cost = Cost::from(cli.cost);
     for name in &order {
         let start = Instant::now();
         let mut nets = networks.clone();
         let clone_secs = start.elapsed().as_secs_f64();
         let outcome = match name.as_str() {
-            "full" => run_full(cli.cost, &mut nets, corpus),
-            "stride" => run_independent_screening(cli.cost, &mut nets, corpus, &plan, cli.seed),
-            "nested" => run_nested_uncached(cli.cost, &mut nets, corpus, &plan, cli.seed),
-            "cached" => run_cached_halving(cli.cost, &mut nets, corpus, &plan, cli.seed),
+            "full" => run_full(cost, &mut nets, corpus),
+            "stride" => run_independent_screening(cost, &mut nets, corpus, &plan, cli.seed),
+            "nested" => run_nested_uncached(cost, &mut nets, corpus, &plan, cli.seed),
+            "cached" => run_cached_halving(cost, &mut nets, corpus, &plan, cli.seed),
             _ => unreachable!("validated permutation"),
         }
         .map_err(|e| format!("{name}: {e}"))?;
@@ -302,12 +303,8 @@ fn run(cli: &Cli) -> Result<Report, String> {
     }
     // Independent production loading, chunking and worker aggregation remain authoritative.
     let t = Instant::now();
-    let authoritative = score_from_creature_dir(
-        creatures_dir,
-        data_dir,
-        GpuBackendLabel::CpuFallback,
-        cli.cost,
-    )?;
+    let authoritative =
+        score_from_creature_dir(creatures_dir, data_dir, GpuBackendLabel::CpuFallback, cost)?;
     let authoritative_secs = t.elapsed().as_secs_f64();
     let t = Instant::now();
     let mut full = outcomes

@@ -108,7 +108,7 @@ fn gpu_sampled_matches_cpu_sampled_half_rate() {
         &creatures_dir,
         &data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         &sample,
     )
     .expect("CPU sampled scoring");
@@ -119,7 +119,7 @@ fn gpu_sampled_matches_cpu_sampled_half_rate() {
         backend,
         ctx,
         1, // synchronous — the private kernel path
-        CostKind::Mse,
+        CostKind::Mse.into(),
         &sample,
     )
     .expect("GPU sampled scoring");
@@ -186,7 +186,7 @@ fn gpu_sampled_rate_one_matches_gpu_full() {
         backend,
         ctx.clone(),
         1,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("full-rate GPU scoring");
 
@@ -196,7 +196,7 @@ fn gpu_sampled_rate_one_matches_gpu_full() {
         backend,
         ctx,
         1,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         &SampleSpec::new(1.0, 0).expect("valid sample spec"),
     )
     .expect("rate-one GPU sampled scoring");

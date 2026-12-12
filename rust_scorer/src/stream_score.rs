@@ -17,7 +17,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
-use crate::cost::{CostKind, accumulate_cost_sum};
+use crate::cost::{Cost, accumulate_cost_sum};
 use crate::creature_width::validate_observation_width;
 use crate::host_resources::{self, HostResources};
 use crate::read_tuning::{self, max_read_bytes, training_read_target_bytes_from_env_for_readers};
@@ -300,7 +300,7 @@ fn partition_packed_records(
 
 /// Accumulate fused cost-function sums over all `.bin` files using env-tuned
 /// chunked reads. Issue #121 generalises this from MSE-only to dispatch via
-/// [`accumulate_cost_sum`] so every supported [`CostKind`] runs through the
+/// [`accumulate_cost_sum`] so every supported [`CostKind`](crate::cost::CostKind) runs through the
 /// same I/O envelope.
 ///
 /// Returns `(loss_sum, record_count, parallel_activation_batches, max_records_per_batch, clone_time_secs)`.
@@ -329,7 +329,7 @@ fn partition_packed_records(
 ///
 /// let (loss_sum, records, _batches, _max_batch, _clone_secs) =
 ///     accumulate_cost_sum_forward_only_fused(
-///         CostKind::Mse,
+///         CostKind::Mse.into(),
 ///         &bin_files,
 ///         &config,
 ///         &mut network,
@@ -339,7 +339,7 @@ fn partition_packed_records(
 /// println!("mean error = {mean_error}");
 /// ```
 pub fn accumulate_cost_sum_forward_only_fused(
-    cost: CostKind,
+    cost: Cost,
     bin_files: &[std::path::PathBuf],
     config: &TrainingDataConfig,
     network: &mut CompiledNetwork,
@@ -371,7 +371,7 @@ pub fn accumulate_cost_sum_forward_only_fused(
 /// widths the reader needs, so the export was pure dead weight at every call
 /// site.
 pub(crate) fn accumulate_cost_sum_forward_only_fused_sampled(
-    cost: CostKind,
+    cost: Cost,
     bin_files: &[std::path::PathBuf],
     config: &TrainingDataConfig,
     network: &mut CompiledNetwork,
@@ -412,7 +412,7 @@ pub(crate) fn accumulate_cost_sum_forward_only_fused_sampled(
 ///
 /// // `0` resolves the worker count from the environment / CPU count.
 /// let (loss_sum, records, ..) = accumulate_cost_sum_forward_only_fused_with_workers(
-///     CostKind::Mse,
+///     CostKind::Mse.into(),
 ///     &bin_files,
 ///     &config,
 ///     &mut network,
@@ -422,7 +422,7 @@ pub(crate) fn accumulate_cost_sum_forward_only_fused_sampled(
 /// println!("mean error = {}", loss_sum / records as f64);
 /// ```
 pub fn accumulate_cost_sum_forward_only_fused_with_workers(
-    cost: CostKind,
+    cost: Cost,
     bin_files: &[std::path::PathBuf],
     config: &TrainingDataConfig,
     network: &mut CompiledNetwork,
@@ -462,7 +462,7 @@ pub fn accumulate_cost_sum_forward_only_fused_with_workers(
 /// rejects such a corpus at the CLI; the fallback keeps the library API
 /// correct for callers that skip that guard.)
 pub fn accumulate_cost_sum_forward_only_fused_sampled_with_workers(
-    cost: CostKind,
+    cost: Cost,
     bin_files: &[std::path::PathBuf],
     config: &TrainingDataConfig,
     network: &mut CompiledNetwork,
@@ -649,7 +649,7 @@ struct FileScore {
 /// first global record index (Issue #529).
 #[allow(clippy::too_many_arguments)]
 fn score_one_file(
-    cost: CostKind,
+    cost: Cost,
     path: &std::path::Path,
     file_index: usize,
     start_record: u64,
@@ -702,7 +702,7 @@ fn score_one_file(
 /// each batch across `nets` with Rayon (Issue #203 loop, Issue #42 activation
 /// parallelism), and carries the running totals for one corpus sweep.
 struct ChunkScorer<'a> {
-    cost: CostKind,
+    cost: Cost,
     num_inputs: usize,
     num_outputs: usize,
     values_per_record: usize,
@@ -714,7 +714,7 @@ struct ChunkScorer<'a> {
 }
 
 impl<'a> ChunkScorer<'a> {
-    fn new(cost: CostKind, config: &TrainingDataConfig, nets: &'a mut [CompiledNetwork]) -> Self {
+    fn new(cost: Cost, config: &TrainingDataConfig, nets: &'a mut [CompiledNetwork]) -> Self {
         Self {
             cost,
             num_inputs: config.num_inputs,

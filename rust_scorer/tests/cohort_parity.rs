@@ -49,7 +49,7 @@ fn directory(dir: &Path, data: &Path, sample: &SampleSpec) -> BTreeMap<String, S
         dir,
         data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         sample,
     )
     .expect("directory scoring")
@@ -61,7 +61,7 @@ fn cohort(
     cost: CostKind,
     sample: &SampleSpec,
 ) -> BTreeMap<String, ScoreResult> {
-    match score_from_creature_dir_cohort(dir, data, cost, sample).expect("cohort scoring") {
+    match score_from_creature_dir_cohort(dir, data, cost.into(), sample).expect("cohort scoring") {
         CohortRun::Hosted { results, .. } => results,
         CohortRun::Unhostable(r) => panic!("cohort unexpectedly unhostable: {r}"),
     }
@@ -233,7 +233,7 @@ fn rmse_cohort_matches_standalone() {
             &alone,
             &data,
             GpuBackendLabel::CpuFallback,
-            CostKind::Rmse,
+            CostKind::Rmse.into(),
             &SampleSpec::full(),
         )
         .unwrap();
@@ -262,7 +262,7 @@ fn plan_for(members: &[CreatureSpec], cost: CostKind) -> Result<CohortPlan, Coho
             forward_only: e.forward_only,
         })
         .collect();
-    CohortPlan::build(&m, members[0].inputs, members[0].outputs, cost)
+    CohortPlan::build(&m, members[0].inputs, members[0].outputs, cost.into())
 }
 
 #[test]
@@ -358,7 +358,7 @@ fn unhostable_cohorts_are_refused_before_scoring() {
     fs::write(dir.join("b.json"), recurrent).unwrap();
     // The data directory does not exist: a refusal must come before any read.
     let missing = tmp.path().join("no-data");
-    match score_from_creature_dir_cohort(&dir, &missing, CostKind::Mse, &SampleSpec::full())
+    match score_from_creature_dir_cohort(&dir, &missing, CostKind::Mse.into(), &SampleSpec::full())
         .unwrap()
     {
         CohortRun::Unhostable(CohortRejection::Recurrent(key)) => assert_eq!(key, "b"),

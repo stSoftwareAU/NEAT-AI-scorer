@@ -62,7 +62,7 @@ use neat_core::training_data::{TrainingDataConfig, find_bin_files};
 use rayon::prelude::*;
 
 use crate::corpus_guard::assert_records_aligned;
-use crate::cost::{CostKind, accumulate_cost_sum};
+use crate::cost::{Cost, accumulate_cost_sum};
 use crate::gpu::forward_mse_batched::{
     DirectoryGpuRunners, GpuPrepareError, build_batched_network_data,
     effective_directory_gpu_inflight,
@@ -445,7 +445,7 @@ const EARLY_EXIT_ABORT_ALL_SENTINEL: &str = "\u{0}neat-scorer-early-exit-abort-a
 ///     Path::new("creatures/"),
 ///     Path::new("training_data/"),
 ///     GpuBackendLabel::CpuFallback,
-///     CostKind::Mse,
+///     CostKind::Mse.into(),
 /// )
 /// .unwrap();
 /// for (id, result) in &scores {
@@ -458,7 +458,7 @@ pub fn score_from_creature_dir(
     gpu_backend: GpuBackendLabel,
     // Issue #121 — resolved cost selector; dispatched through
     // [`accumulate_cost_sum`] inside the per-chunk hot loop.
-    cost: CostKind,
+    cost: Cost,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     // No callback registered → behaviour and scores are identical to before the
     // early-exit surface landed (Issue #308). Full-rate sampling (Issue #310).
@@ -486,7 +486,7 @@ pub fn score_from_creature_dir_sampled(
     creatures_dir: &Path,
     data_path: &Path,
     gpu_backend: GpuBackendLabel,
-    cost: CostKind,
+    cost: Cost,
     sample: &SampleSpec,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     score_from_creature_dir_cpu(creatures_dir, data_path, gpu_backend, cost, None, sample)
@@ -526,7 +526,7 @@ pub fn score_from_creature_dir_sampled(
 ///     Path::new("creatures/"),
 ///     Path::new("training_data/"),
 ///     GpuBackendLabel::CpuFallback,
-///     CostKind::Mse,
+///     CostKind::Mse.into(),
 ///     |partials| {
 ///         // Abort any creature whose running error is already 10x the best.
 ///         let best = partials.iter().map(|p| p.partial_error).fold(f64::INFINITY, f64::min);
@@ -545,7 +545,7 @@ pub fn score_from_creature_dir_with_early_exit<F>(
     creatures_dir: &Path,
     data_path: &Path,
     gpu_backend: GpuBackendLabel,
-    cost: CostKind,
+    cost: Cost,
     mut on_chunk: F,
 ) -> Result<BTreeMap<String, ScoreResult>, String>
 where
@@ -571,7 +571,7 @@ pub fn score_from_creature_dir_sampled_with_early_exit<F>(
     creatures_dir: &Path,
     data_path: &Path,
     gpu_backend: GpuBackendLabel,
-    cost: CostKind,
+    cost: Cost,
     sample: &SampleSpec,
     mut on_chunk: F,
 ) -> Result<BTreeMap<String, ScoreResult>, String>
@@ -605,7 +605,7 @@ fn score_from_creature_dir_cpu(
     // so the CPU and GPU directory paths keep one shared reporting seam
     // (`score_from_creature_dir_gpu_impl` passes a real adapter label here).
     gpu_backend: GpuBackendLabel,
-    cost: CostKind,
+    cost: Cost,
     on_chunk: Option<&mut EarlyExitCallback<'_>>,
     // Issue #310 — record-level sub-sampling. `SampleSpec::full()` restores the
     // pre-#310 full-corpus behaviour exactly.
@@ -645,7 +645,7 @@ pub(crate) fn score_loaded_creatures_cpu(
     partition: WorkerPartition,
     data_path: &Path,
     gpu_backend: GpuBackendLabel,
-    cost: CostKind,
+    cost: Cost,
     mut on_chunk: Option<&mut EarlyExitCallback<'_>>,
     sample: &SampleSpec,
     started: Instant,
@@ -999,7 +999,7 @@ pub(crate) fn finalise_directory_results(
     loaded: &[LoadedCreature],
     total_loss: &[f64],
     records_scored: &[usize],
-    cost: CostKind,
+    cost: Cost,
     meta: &DirectoryRunMeta<'_>,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     let sample = meta.sample;
@@ -1065,6 +1065,7 @@ pub(crate) fn finalise_directory_results(
                 // Issue #310: report the effective rate only when sub-sampling
                 // actually ran, so a full-corpus run keeps the pre-#310 JSON.
                 sample_rate: (!sample.is_full()).then_some(sample.rate()),
+                output_weights: cost.output_weights(),
                 perturbation: None,
             },
         );
@@ -1215,7 +1216,7 @@ pub(crate) fn gpu_directory_probe_for_dir(creatures_dir: &Path) -> Option<Direct
 ///     GpuBackendLabel::Metal,
 ///     ctx,
 ///     2, // pipelined dispatches
-///     CostKind::Mse,
+///     CostKind::Mse.into(),
 /// )
 /// .unwrap();
 /// println!("scored {} creatures on the GPU", scores.len());
@@ -1231,7 +1232,7 @@ pub fn score_from_creature_dir_gpu(
     // Any other cost is a hard error here; callers under `--gpu auto` are
     // expected to detect this via [`crate::gpu::auto_should_use_gpu`] and
     // route to the CPU path instead.
-    cost: CostKind,
+    cost: Cost,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     // Full-rate (Issue #310) — identical to the pre-sampling GPU path.
     score_from_creature_dir_gpu_impl(
@@ -1257,7 +1258,7 @@ pub fn score_from_creature_dir_gpu_sampled(
     gpu_backend: GpuBackendLabel,
     ctx: Arc<GpuContext>,
     inflight_chunks: usize,
-    cost: CostKind,
+    cost: Cost,
     sample: &SampleSpec,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     score_from_creature_dir_gpu_impl(
@@ -1278,16 +1279,18 @@ fn score_from_creature_dir_gpu_impl(
     gpu_backend: GpuBackendLabel,
     ctx: Arc<GpuContext>,
     inflight_chunks: usize,
-    cost: CostKind,
+    cost: Cost,
     sample: &SampleSpec,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     if !cost.gpu_supported() {
         return Err(format!(
-            "GPU kernel not implemented for cost {}: the batched/scratch kernels host MSE, RMSE \
-             and MAE only (use --gpu auto for silent CPU fallback, or --gpu off to skip GPU entirely)",
-            cost.as_str()
+            "GPU kernel not implemented for cost {cost}: the batched/scratch kernels host unweighted \
+             MSE, RMSE and MAE only (use --gpu auto for silent CPU fallback, or --gpu off to skip GPU entirely)"
         ));
     }
+    // The kernels take the bare kind: `gpu_supported` above guarantees there
+    // are no output weights to drop.
+    let kind = cost.kind();
     let started = Instant::now();
     let loaded = load_creatures_from_dir(creatures_dir)?;
 
@@ -1350,7 +1353,7 @@ fn score_from_creature_dir_gpu_impl(
     // back to the CPU path so callers still get a result. Mixed pools route
     // small creatures to the private kernel and large ones to scratch (#317).
     let mut runners =
-        match DirectoryGpuRunners::new(ctx.clone(), &networks, num_inputs, num_outputs, cost) {
+        match DirectoryGpuRunners::new(ctx.clone(), &networks, num_inputs, num_outputs, kind) {
             Ok(r) => r,
             Err(e) => {
                 return Err(format!(
@@ -1582,6 +1585,7 @@ fn score_from_creature_dir_gpu_impl(
                 // Issue #310: report the effective rate only when sub-sampling
                 // actually ran, so a full-corpus run keeps the pre-#310 JSON.
                 sample_rate: (!sample.is_full()).then_some(sample.rate()),
+                output_weights: cost.output_weights(),
                 perturbation: None,
             },
         );
@@ -1593,6 +1597,7 @@ fn score_from_creature_dir_gpu_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cost::CostKind;
 
     /// Issue #571: a directory holding a creature with `input: 0` or
     /// `output: 0` fails the load with the shared wording, naming the file,
@@ -1625,7 +1630,7 @@ mod tests {
                 &creatures,
                 &missing_data,
                 GpuBackendLabel::CpuFallback,
-                CostKind::Mse,
+                CostKind::Mse.into(),
                 &SampleSpec::full(),
             )
             .expect_err("widthless creature must fail the directory load");

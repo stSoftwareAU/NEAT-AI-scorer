@@ -17,6 +17,16 @@ section to the released version with its date.
 
 ### Added
 
+- **Weighted MSE — `--output-weights W1,W2,...`.** `--cost MSE` / `--cost RMSE`
+  multiply each output's squared error by its weight (mean over outputs, so all
+  weights `1` is plain MSE), for multi-horizon forecasts whose outputs sit on
+  very different scales. The maths is neat-core's
+  `weighted_mse_sum_batch_packed`. Every CPU scoring path honours the weights
+  through the new `cost::Cost` value (a `CostKind` plus optional weights)
+  threaded in place of `CostKind`; a wrong weight count, a non-positive or
+  non-finite weight, another cost, `--gpu on` and `--ensemble` are refused,
+  `--gpu auto` runs on the CPU and `--cohort` falls back to directory mode.
+  Results echo `outputWeights`.
 - **Compaction compatibility evidence and neat-core v0.27.3 pin (Issue #690).**
   The `neat-core` pin moves from v0.23.7 to v0.27.3, which publishes the one
   canonical `compact_creature` API and its JSON ABI;

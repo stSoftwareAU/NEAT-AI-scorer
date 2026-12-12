@@ -580,6 +580,11 @@ pub struct ScoreResult {
     /// a full-corpus run (`--sample-rate 1`, the default).
     #[serde(rename = "sampleRate", skip_serializing_if = "Option::is_none")]
     pub sample_rate: Option<f64>,
+    /// The per-output weights `error` was scored with (`--output-weights`),
+    /// echoed like `sampleRate` so a consumer can confirm they were honoured.
+    /// Absent for an unweighted run.
+    #[serde(rename = "outputWeights", skip_serializing_if = "Option::is_none")]
+    pub output_weights: Option<&'static [f32]>,
     /// Issue #588: perturbation-robustness summary (`--perturb-sigma`).
     /// Present only in that mode, so every other run's JSON is unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -135,7 +135,7 @@ fn parity_mse_matches_ts_reference() {
         expected += diff * diff;
     }
 
-    let actual = accumulate_cost_sum(CostKind::Mse, &mut net, &records, 1, 1, true)
+    let actual = accumulate_cost_sum(CostKind::Mse.into(), &mut net, &records, 1, 1, true)
         .expect("MSE dispatch must succeed");
     let drift = (actual - expected).abs();
     assert!(
@@ -173,7 +173,7 @@ fn parity_mae_matches_ts_reference() {
         expected += diff.abs();
     }
 
-    let actual = accumulate_cost_sum(CostKind::Mae, &mut net, &records, 1, 1, true)
+    let actual = accumulate_cost_sum(CostKind::Mae.into(), &mut net, &records, 1, 1, true)
         .expect("MAE dispatch must succeed");
     let drift = (actual - expected).abs();
     assert!(
@@ -222,7 +222,7 @@ fn parity_mape_matches_ts_reference() {
         expected += ((o - t) / denom).abs();
     }
 
-    let actual = accumulate_cost_sum(CostKind::Mape, &mut net, &records, 1, 1, true)
+    let actual = accumulate_cost_sum(CostKind::Mape.into(), &mut net, &records, 1, 1, true)
         .expect("MAPE dispatch must succeed");
     // Use a relative tolerance: the near-zero-target edge record produces a
     // contribution of magnitude ~5e9 where f64 precision is ~5e-7 absolute.
@@ -269,7 +269,7 @@ fn parity_msle_matches_ts_reference() {
         expected += t.ln() - o.ln();
     }
 
-    let actual = accumulate_cost_sum(CostKind::Msle, &mut net, &records, 1, 1, true)
+    let actual = accumulate_cost_sum(CostKind::Msle.into(), &mut net, &records, 1, 1, true)
         .expect("MSLE dispatch must succeed");
     let drift = (actual - expected).abs();
     assert!(
@@ -308,7 +308,7 @@ fn parity_hinge_matches_ts_reference() {
         expected += (1.0 - t * o).max(0.0);
     }
 
-    let actual = accumulate_cost_sum(CostKind::Hinge, &mut net, &records, 1, 1, true)
+    let actual = accumulate_cost_sum(CostKind::Hinge.into(), &mut net, &records, 1, 1, true)
         .expect("HINGE dispatch must succeed");
     let drift = (actual - expected).abs();
     assert!(
@@ -350,8 +350,15 @@ fn parity_cross_entropy_matches_ts_reference() {
         expected += -(t * o.ln() + (1.0 - t) * (1.0 - o).ln());
     }
 
-    let actual = accumulate_cost_sum(CostKind::CrossEntropy, &mut net, &records, 1, 1, true)
-        .expect("CROSS_ENTROPY dispatch must succeed");
+    let actual = accumulate_cost_sum(
+        CostKind::CrossEntropy.into(),
+        &mut net,
+        &records,
+        1,
+        1,
+        true,
+    )
+    .expect("CROSS_ENTROPY dispatch must succeed");
     let drift = (actual - expected).abs();
     assert!(
         drift < EPS_LOG,
@@ -421,7 +428,7 @@ fn parity_categorical_error_matches_ts_reference() {
     let packed: Vec<f32> = records_2d.iter().flatten().copied().collect();
     let mut net_dispatch = identity_2_in_2_out();
     let actual = accumulate_cost_sum(
-        CostKind::CategoricalError,
+        CostKind::CategoricalError.into(),
         &mut net_dispatch,
         &packed,
         2,
@@ -460,10 +467,10 @@ fn parity_rmse_equals_sqrt_of_mse() {
 
     // Raw squared-error sums must be identical (RMSE reuses the MSE helper).
     let mut net_mse = identity_1_in_1_out();
-    let mse_sum = accumulate_cost_sum(CostKind::Mse, &mut net_mse, &records, 1, 1, true)
+    let mse_sum = accumulate_cost_sum(CostKind::Mse.into(), &mut net_mse, &records, 1, 1, true)
         .expect("MSE dispatch must succeed");
     let mut net_rmse = identity_1_in_1_out();
-    let rmse_sum = accumulate_cost_sum(CostKind::Rmse, &mut net_rmse, &records, 1, 1, true)
+    let rmse_sum = accumulate_cost_sum(CostKind::Rmse.into(), &mut net_rmse, &records, 1, 1, true)
         .expect("RMSE dispatch must succeed");
     assert!(
         (mse_sum - rmse_sum).abs() < EPS_SMOOTH,
@@ -502,7 +509,7 @@ fn parity_rmse_ranks_creatures_same_order_as_mse() {
     let finalise = |cost: CostKind, pairs: &[(f32, f32)]| -> f64 {
         let records = pack_pairs(pairs);
         let mut net = identity_1_in_1_out();
-        let sum = accumulate_cost_sum(cost, &mut net, &records, 1, 1, true)
+        let sum = accumulate_cost_sum(cost.into(), &mut net, &records, 1, 1, true)
             .expect("dispatch must succeed");
         cost.finalise_mean(sum, pairs.len())
     };
@@ -598,15 +605,16 @@ fn recurrent_chunk_dispatch_matches_per_record_dispatch_for_every_cost() {
 
     for cost in EVERY_COST {
         let mut chunk_net = recurrent_1_in_1_out();
-        let chunk_sum = accumulate_cost_sum(cost, &mut chunk_net, &chunk, 1, 1, false)
+        let chunk_sum = accumulate_cost_sum(cost.into(), &mut chunk_net, &chunk, 1, 1, false)
             .expect("chunked recurrent dispatch must succeed");
 
         let mut record_net = recurrent_1_in_1_out();
         let mut per_record_sum = 0.0_f64;
         for pair in RECURRENT_PAIRS {
             let record = pack_pairs(&[pair]);
-            per_record_sum += accumulate_cost_sum(cost, &mut record_net, &record, 1, 1, false)
-                .expect("per-record recurrent dispatch must succeed");
+            per_record_sum +=
+                accumulate_cost_sum(cost.into(), &mut record_net, &record, 1, 1, false)
+                    .expect("per-record recurrent dispatch must succeed");
         }
 
         assert_eq!(
@@ -631,12 +639,13 @@ fn recurrent_flag_changes_the_chunk_sum_on_a_back_edge() {
     let chunk = pack_pairs(&pairs);
 
     let mut reset_net = recurrent_1_in_1_out();
-    let reset_sum = accumulate_cost_sum(CostKind::Mse, &mut reset_net, &chunk, 1, 1, false)
+    let reset_sum = accumulate_cost_sum(CostKind::Mse.into(), &mut reset_net, &chunk, 1, 1, false)
         .expect("reset dispatch must succeed");
 
     let mut leaking_net = recurrent_1_in_1_out();
-    let leaking_sum = accumulate_cost_sum(CostKind::Mse, &mut leaking_net, &chunk, 1, 1, true)
-        .expect("forward-only dispatch must succeed");
+    let leaking_sum =
+        accumulate_cost_sum(CostKind::Mse.into(), &mut leaking_net, &chunk, 1, 1, true)
+            .expect("forward-only dispatch must succeed");
 
     assert_ne!(
         reset_sum.to_bits(),

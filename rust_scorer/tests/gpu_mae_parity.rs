@@ -109,19 +109,25 @@ fn gpu_mae_matches_cpu_mae_and_diverges_from_mse() {
         backend,
         ctx.clone(),
         1,
-        CostKind::Mae,
+        CostKind::Mae.into(),
     )
     .expect("GPU MAE scoring");
-    let gpu_mse =
-        score_from_creature_dir_gpu(&creatures_dir, &data_dir, backend, ctx, 1, CostKind::Mse)
-            .expect("GPU MSE scoring");
+    let gpu_mse = score_from_creature_dir_gpu(
+        &creatures_dir,
+        &data_dir,
+        backend,
+        ctx,
+        1,
+        CostKind::Mse.into(),
+    )
+    .expect("GPU MSE scoring");
 
     // CPU MAE baseline for the cross-backend parity assertion.
     let cpu_mae = score_from_creature_dir(
         &creatures_dir,
         &data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mae,
+        CostKind::Mae.into(),
     )
     .expect("CPU MAE scoring");
 

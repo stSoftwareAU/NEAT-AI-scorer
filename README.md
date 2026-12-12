@@ -610,6 +610,33 @@ rust_scorer --cost CATEGORICAL_ERROR <creature.json> <training_data_dir>  # mult
 rust_scorer --cost FOO               <creature.json> <training_data_dir>  # exits non-zero — unknown cost
 ```
 
+#### Weighted MSE (`--output-weights`)
+
+`--output-weights W1,W2,...` scores `MSE` or `RMSE` as a **weighted MSE**: each
+output's squared error is multiplied by its weight before the mean over
+outputs, so with every weight `1` the result is plain `MSE`. It is for
+creatures whose outputs sit on very different scales — one forecast per
+horizon, where long horizons move far more than short ones — so no output
+drowns the others out. A common scale-free choice is `1 / E[target_i²]` per
+output (each term then measures error relative to predicting zero, i.e. no
+change); the caller picks the weights. The maths is neat-core's
+`weighted_mse_sum_batch_packed`, shared with training.
+
+```text
+rust_scorer --output-weights 4,1,0.25              <creature.json> <training_data_dir>  # weighted MSE, 3 outputs
+rust_scorer --cost RMSE --output-weights 4,1,0.25  <creatures_dir> <training_data_dir>  # sqrt of the weighted MSE
+```
+
+There must be exactly one positive, finite weight per creature output; any
+other count, a zero, negative or non-finite weight, or a cost other than `MSE`
+/ `RMSE` exits non-zero with a message naming the problem. The GPU kernels have
+no per-output weights, so `--gpu auto` scores a weighted run on the CPU (the
+directory path prints the usual `[gpu] auto fallback ...` note) and `--gpu on`
+is refused before scoring. `--cohort` falls back to the ordinary directory path
+(one `[cohort] fallback ...` line) and `--ensemble` is refused, since both
+evaluate plain squared error. `costName` is unchanged and each result echoes
+the weights as `outputWeights`.
+
 #### GPU costs — the batched/scratch kernels serve MSE, RMSE and MAE
 
 The `forward_mse_batched` and `forward_mse_scratch` GPU kernels run one shared
@@ -1178,7 +1205,7 @@ single positional argument (`<training_data_dir>`).
 
 ### Output
 
-Single-creature mode JSON includes **`forwardOnly`** (from the creature) and **`trainingReadBackend`**: on a native release build you should see **`pipelined_double_buffer`** when `forwardOnly` is `true` (fused scoring + `training_bin_stream`). If `forwardOnly` is `false`, you get **`record_iterator`** instead (no pipelining — much slower on large data). The **`gpuBackend`** field reports the `wgpu` backend that **actually ran** the scoring kernel — `"metal"`, `"vulkan"`, `"dx12"` or `"gl"` when a GPU hosted the run, and `"cpu-fallback"` when the CPU pipeline ran (see [GPU mode](#gpu-mode-issues-80--83) above for the routing rules). When record-level sub-sampling runs (`--sample-rate < 1`, see [Record-level sub-sampling](#record-level-sub-sampling----sample-rate-issue-310)) a **`sampleRate`** field echoes the effective rate and `recordCount` is the number of *sampled* records scored; the field is absent for a full-corpus run. **`compileTimeSecs`** (Issue #42) reports the wall-clock seconds spent in `compile_creature` — plus any per-worker `CompiledNetwork` clone — before scoring starts, so the fixed startup share of `timeTaken` can be told apart from scoring time; it is omitted when no compile timing was recorded.
+Single-creature mode JSON includes **`forwardOnly`** (from the creature) and **`trainingReadBackend`**: on a native release build you should see **`pipelined_double_buffer`** when `forwardOnly` is `true` (fused scoring + `training_bin_stream`). If `forwardOnly` is `false`, you get **`record_iterator`** instead (no pipelining — much slower on large data). The **`gpuBackend`** field reports the `wgpu` backend that **actually ran** the scoring kernel — `"metal"`, `"vulkan"`, `"dx12"` or `"gl"` when a GPU hosted the run, and `"cpu-fallback"` when the CPU pipeline ran (see [GPU mode](#gpu-mode-issues-80--83) above for the routing rules). When record-level sub-sampling runs (`--sample-rate < 1`, see [Record-level sub-sampling](#record-level-sub-sampling----sample-rate-issue-310)) a **`sampleRate`** field echoes the effective rate and `recordCount` is the number of *sampled* records scored; the field is absent for a full-corpus run. With `--output-weights` (see [Weighted MSE](#weighted-mse---output-weights)) an **`outputWeights`** array echoes the weights the error was scored with; it is absent for an unweighted run. **`compileTimeSecs`** (Issue #42) reports the wall-clock seconds spent in `compile_creature` — plus any per-worker `CompiledNetwork` clone — before scoring starts, so the fixed startup share of `timeTaken` can be told apart from scoring time; it is omitted when no compile timing was recorded.
 
 In directory mode, output is a top-level object keyed by creature filename stem, where each value has the same shape as a single-creature `ScoreResult`.
 

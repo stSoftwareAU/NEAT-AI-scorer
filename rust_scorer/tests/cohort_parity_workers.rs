@@ -63,7 +63,8 @@ fn if_tree_cohort_is_bit_identical_to_standalone_across_workers() {
     .unwrap();
 
     let CohortRun::Hosted { results, stats } =
-        score_from_creature_dir_cohort(&dir, &data, CostKind::Mse, &SampleSpec::full()).unwrap()
+        score_from_creature_dir_cohort(&dir, &data, CostKind::Mse.into(), &SampleSpec::full())
+            .unwrap()
     else {
         panic!("IF tree cohort must be hostable");
     };
@@ -77,7 +78,7 @@ fn if_tree_cohort_is_bit_identical_to_standalone_across_workers() {
             &alone,
             &data,
             GpuBackendLabel::CpuFallback,
-            CostKind::Mse,
+            CostKind::Mse.into(),
             &SampleSpec::full(),
         )
         .unwrap();

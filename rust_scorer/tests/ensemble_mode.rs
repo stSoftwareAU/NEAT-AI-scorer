@@ -86,12 +86,13 @@ fn check_population(creatures: &[String], shape: &LayeredShape) {
         write_corpus(&data, shape.inputs, shape.outputs, files);
         let sample = SampleSpec::full();
         let (got, report) =
-            score_from_creature_dir_ensemble(&dir, &data, CostKind::Mse, &sample, None).unwrap();
+            score_from_creature_dir_ensemble(&dir, &data, CostKind::Mse.into(), &sample, None)
+                .unwrap();
         let want = score_from_creature_dir_sampled(
             &dir,
             &data,
             GpuBackendLabel::CpuFallback,
-            CostKind::Mse,
+            CostKind::Mse.into(),
             &sample,
         )
         .unwrap();
@@ -262,9 +263,14 @@ fn recurrent_members_are_rejected() {
     let recurrent = constant_creature(1.0).replace("\"forwardOnly\":true", "\"forwardOnly\":false");
     write(&dir, &[constant_creature(1.0), recurrent]);
     write_corpus(&data, 1, 1, &[10]);
-    let err =
-        score_from_creature_dir_ensemble(&dir, &data, CostKind::Mse, &SampleSpec::full(), None)
-            .unwrap_err();
+    let err = score_from_creature_dir_ensemble(
+        &dir,
+        &data,
+        CostKind::Mse.into(),
+        &SampleSpec::full(),
+        None,
+    )
+    .unwrap_err();
     assert!(err.contains("forward-only"), "{err}");
 }
 
@@ -277,9 +283,14 @@ fn a_creature_named_ensemble_is_refused_rather_than_shadowed() {
     fs::write(dir.join("ensemble.json"), constant_creature(1.0)).unwrap();
     fs::write(dir.join("other.json"), constant_creature(-1.0)).unwrap();
     write_corpus(&data, 1, 1, &[10]);
-    let err =
-        score_from_creature_dir_ensemble(&dir, &data, CostKind::Mse, &SampleSpec::full(), None)
-            .unwrap_err();
+    let err = score_from_creature_dir_ensemble(
+        &dir,
+        &data,
+        CostKind::Mse.into(),
+        &SampleSpec::full(),
+        None,
+    )
+    .unwrap_err();
     assert!(
         err.contains("would collide with the 'ensemble' result key"),
         "{err}"

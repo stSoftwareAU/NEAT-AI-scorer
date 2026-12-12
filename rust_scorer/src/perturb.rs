@@ -37,7 +37,7 @@ use std::time::Instant;
 use neat_core::creature::{CreatureExport, SynapseExport};
 use serde::Serialize;
 
-use crate::cost::CostKind;
+use crate::cost::Cost;
 use crate::gpu::GpuBackendLabel;
 use crate::multi_score::{LoadedCreature, WorkerPartition, score_loaded_creatures_cpu};
 use crate::sampling::SampleSpec;
@@ -210,7 +210,7 @@ pub struct PerturbTarget {
 pub fn score_perturbations(
     targets: &[PerturbTarget],
     data_path: &Path,
-    cost: CostKind,
+    cost: Cost,
     sample: &SampleSpec,
     spec: &PerturbSpec,
 ) -> Result<BTreeMap<String, PerturbationSummary>, String> {

@@ -301,7 +301,7 @@ fn bench_score_from_json_fused(c: &mut Criterion) {
             || compile_creature(&creature).expect("compile"),
             |mut net| {
                 let r = accumulate_cost_sum_forward_only_fused(
-                    CostKind::Mse,
+                    CostKind::Mse.into(),
                     &bin_files,
                     &config,
                     &mut net,
@@ -352,7 +352,7 @@ fn bench_fused_multi_file(c: &mut Criterion) {
                 || compile_creature(&creature).expect("compile"),
                 |mut net| {
                     let r = accumulate_cost_sum_forward_only_fused_with_workers(
-                        CostKind::Mse,
+                        CostKind::Mse.into(),
                         &bin_files,
                         &config,
                         &mut net,
@@ -401,7 +401,7 @@ fn bench_score_from_creature_dir(c: &mut Criterion) {
                     dir,
                     &fix.data_dir,
                     GpuBackendLabel::CpuFallback,
-                    CostKind::default(),
+                    CostKind::default().into(),
                 )
                 .expect("multi-creature score");
                 black_box(result);
@@ -528,7 +528,7 @@ fn bench_gpu_score_from_creature_dir(c: &mut Criterion) {
                     backend,
                     ctx.clone(),
                     2,
-                    CostKind::default(),
+                    CostKind::default().into(),
                 )
                 .expect("gpu multi-creature score");
                 black_box(result);
@@ -592,7 +592,7 @@ fn bench_gpu_pipelining_toggle(c: &mut Criterion) {
                         backend,
                         ctx.clone(),
                         inflight,
-                        CostKind::default(),
+                        CostKind::default().into(),
                     )
                     .expect("gpu multi-creature score");
                     black_box(result);
@@ -643,7 +643,7 @@ fn bench_large_creature_cpu_vs_gpu(c: &mut Criterion) {
                 &creatures_dir,
                 &data_dir,
                 GpuBackendLabel::CpuFallback,
-                CostKind::default(),
+                CostKind::default().into(),
             )
             .expect("cpu large-creature score");
             black_box(result);
@@ -674,7 +674,7 @@ fn bench_large_creature_cpu_vs_gpu(c: &mut Criterion) {
                 backend,
                 ctx.clone(),
                 2,
-                CostKind::default(),
+                CostKind::default().into(),
             )
             .expect("gpu large-creature score");
             black_box(result);
@@ -735,7 +735,7 @@ fn bench_shallow_gpu_vs_cpu(c: &mut Criterion) {
                 &creatures_dir,
                 &data_dir,
                 GpuBackendLabel::CpuFallback,
-                CostKind::default(),
+                CostKind::default().into(),
             )
             .expect("cpu shallow-creature score");
             black_box(result);
@@ -766,7 +766,7 @@ fn bench_shallow_gpu_vs_cpu(c: &mut Criterion) {
                 backend,
                 ctx.clone(),
                 2,
-                CostKind::default(),
+                CostKind::default().into(),
             )
             .expect("gpu shallow-creature score");
             black_box(result);
@@ -930,7 +930,7 @@ fn bench_production_single(c: &mut Criterion) {
             || compile_creature(creature).expect("compile"),
             |mut net| {
                 let r = accumulate_cost_sum_forward_only_fused(
-                    CostKind::Mse,
+                    CostKind::Mse.into(),
                     &bin_files,
                     &config,
                     &mut net,
@@ -983,7 +983,7 @@ fn bench_production_multi(c: &mut Criterion) {
                     dir,
                     &fix.data_dir,
                     GpuBackendLabel::CpuFallback,
-                    CostKind::default(),
+                    CostKind::default().into(),
                 )
                 .expect("multi-creature score");
                 black_box(result);
@@ -1019,7 +1019,7 @@ fn bench_production_gpu_vs_cpu(c: &mut Criterion) {
                 &fix.creatures_root,
                 &fix.data_dir,
                 GpuBackendLabel::CpuFallback,
-                CostKind::default(),
+                CostKind::default().into(),
             )
             .expect("cpu prod score");
             black_box(result);
@@ -1049,7 +1049,7 @@ fn bench_production_gpu_vs_cpu(c: &mut Criterion) {
                 backend,
                 ctx.clone(),
                 2,
-                CostKind::default(),
+                CostKind::default().into(),
             )
             .expect("gpu prod score");
             black_box(result);
@@ -1094,7 +1094,7 @@ fn bench_early_exit_directory(c: &mut Criterion) {
                     dir,
                     &fix.data_dir,
                     GpuBackendLabel::CpuFallback,
-                    CostKind::default(),
+                    CostKind::default().into(),
                 )
                 .expect("full-score");
                 black_box(result);
@@ -1110,7 +1110,7 @@ fn bench_early_exit_directory(c: &mut Criterion) {
                     dir,
                     &fix.data_dir,
                     GpuBackendLabel::CpuFallback,
-                    CostKind::default(),
+                    CostKind::default().into(),
                     |partials| {
                         if !aborted {
                             aborted = true;

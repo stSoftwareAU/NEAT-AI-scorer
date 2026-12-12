@@ -546,6 +546,7 @@ mod tests {
             gpu_inflight_chunks: None,
             gpu_dispatch_count: None,
             sample_rate: None,
+            output_weights: None,
             perturbation: None,
         }
     }

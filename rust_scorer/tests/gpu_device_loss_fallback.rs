@@ -76,7 +76,7 @@ fn cpu_scores(
         creatures_dir,
         data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         &SampleSpec::full(),
     )
 }

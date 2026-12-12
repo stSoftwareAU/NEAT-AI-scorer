@@ -362,7 +362,7 @@ fn directory_scoring_agrees_between_the_forms_and_separates_the_dropped_one() {
         &creatures_dir,
         &data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("CPU directory scoring");
     assert_eq!(scores.len(), 3, "every candidate must be scored");

@@ -148,7 +148,7 @@ fn run_in(
                 &dir,
                 &data,
                 GpuBackendLabel::CpuFallback,
-                CostKind::Mse,
+                CostKind::Mse.into(),
                 &SampleSpec::full(),
             )?;
             dir_ms.push(t.elapsed().as_secs_f64() * 1e3);
@@ -157,7 +157,7 @@ fn run_in(
             let got = match score_from_creature_dir_cohort(
                 &dir,
                 &data,
-                CostKind::Mse,
+                CostKind::Mse.into(),
                 &SampleSpec::full(),
             )? {
                 CohortRun::Hosted { results, stats: s } => {

@@ -54,6 +54,8 @@
 //!
 //! * the cost is not `MSE`/`RMSE` (every other cost groups records into SIMD
 //!   tiers by its own rule, which this evaluator does not mirror);
+//! * the cost carries `--output-weights` (the evaluator scores plain squared
+//!   error; the directory path applies the weights);
 //! * any creature is recurrent (`forwardOnly: false`);
 //! * any neuron uses an aggregate other than MINIMUM, MAXIMUM or IF, whose exact single-record
 //!   kernels need a per-record activation slice the interleaved union does not
@@ -71,7 +73,7 @@ use neat_core::simd::{weighted_sum_interleaved_unchecked, weighted_sum_simd_unch
 use neat_core::squash_simd::squash_xn;
 use neat_core::{CompiledNetwork, NeuronData, SquashType, SynapseData, SynapseType, apply_squash};
 
-use crate::cost::CostKind;
+use crate::cost::{Cost, CostKind};
 
 /// Record tile width of the interleaved union pass. Per-lane arithmetic is
 /// identical at every tile width (`neat-core` `MSE_TILE_LANES` contract), so
@@ -89,6 +91,9 @@ pub const COHORT_LOG_PREFIX: &str = "[cohort]";
 pub enum CohortRejection {
     /// The requested cost is not `MSE` or `RMSE`.
     UnsupportedCost(&'static str),
+    /// The cost carries `--output-weights`; the union evaluator scores plain
+    /// squared error, and the directory path honours the weights.
+    OutputWeights,
     /// A creature is recurrent (`forwardOnly: false`).
     Recurrent(String),
     /// A creature uses a squash the interleaved union cannot evaluate exactly.
@@ -110,6 +115,7 @@ impl fmt::Display for CohortRejection {
             Self::UnsupportedCost(name) => {
                 write!(f, "cost {name} is not hosted (MSE and RMSE only)")
             }
+            Self::OutputWeights => write!(f, "output weights are not hosted"),
             Self::Recurrent(c) => write!(f, "creature '{c}' is recurrent (forwardOnly=false)"),
             Self::UnsupportedSquash {
                 creature,
@@ -217,10 +223,13 @@ impl CohortPlan {
         members: &[CohortMember<'_>],
         num_inputs: usize,
         num_outputs: usize,
-        cost: CostKind,
+        cost: Cost,
     ) -> Result<Self, CohortRejection> {
-        if !matches!(cost, CostKind::Mse | CostKind::Rmse) {
+        if !matches!(cost.kind(), CostKind::Mse | CostKind::Rmse) {
             return Err(CohortRejection::UnsupportedCost(cost.as_str()));
+        }
+        if cost.output_weights().is_some() {
+            return Err(CohortRejection::OutputWeights);
         }
         let mut index: HashMap<NodeKey, u32> = HashMap::new();
         let mut neurons: Vec<NeuronData> = Vec::new();
@@ -628,7 +637,7 @@ pub enum CohortRun {
 pub fn score_from_creature_dir_cohort(
     creatures_dir: &std::path::Path,
     data_path: &std::path::Path,
-    cost: CostKind,
+    cost: Cost,
     sample: &crate::sampling::SampleSpec,
 ) -> Result<CohortRun, String> {
     use neat_core::creature::compile_creature;

@@ -236,7 +236,7 @@ fn run_in(
             dir,
             &data,
             GpuBackendLabel::CpuFallback,
-            CostKind::Mse,
+            CostKind::Mse.into(),
             &SampleSpec::full(),
         );
         (r, t.elapsed().as_secs_f64() * 1e3)

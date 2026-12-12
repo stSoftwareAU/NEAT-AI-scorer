@@ -93,7 +93,7 @@ fn always_continue_matches_full_score_baseline() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("baseline score");
 
@@ -102,7 +102,7 @@ fn always_continue_matches_full_score_baseline() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         |partials| {
             *calls.borrow_mut() += 1;
             // Every creature stays active for the whole corpus.
@@ -143,7 +143,7 @@ fn abort_creatures_freezes_partial_and_keeps_survivors_exact() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("baseline score");
     let full_records = baseline.values().next().unwrap().record_count;
@@ -154,7 +154,7 @@ fn abort_creatures_freezes_partial_and_keeps_survivors_exact() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         |partials| {
             if !*aborted_once.borrow() {
                 *aborted_once.borrow_mut() = true;
@@ -205,7 +205,7 @@ fn abort_all_stops_sweep_early_for_every_creature() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("baseline score");
     let full_records = baseline.values().next().unwrap().record_count;
@@ -215,7 +215,7 @@ fn abort_all_stops_sweep_early_for_every_creature() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         |_partials| {
             *seen.borrow_mut() += 1;
             EarlyExit::AbortAll
@@ -249,7 +249,7 @@ fn partial_score_snapshot_is_well_formed() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
         |partials| {
             for p in partials {
                 assert!(p.records_scored >= 1);
