@@ -274,4 +274,21 @@
 # scorer GPU fallback still handles those codes. Core 0.31.1 changes build
 # lifecycle scripts only. CI fmt/clippy passed against this released pin;
 # the required native tests and compaction parity suite remain mandatory.
-0.31.1
+
+# 0.31.1 -> 0.38.1: acknowledge the breaking neat-core minors 0.32.0-0.38.0
+# (RELEASING.md), reviewed for scorer PR #701:
+#   * 0.32.0 adds `CompactReport::passes` and `CleanupError::NotStable`; scorer
+#     only receives `CompactReport` values and never builds one by literal.
+#   * 0.33.0 adds `NetworkError::RetiredSquashCode`: `CompiledNetwork::
+#     from_parts` now refuses HYPOT/HYPOTv2 codes 35/36. Scorer only matches
+#     `NetworkError::TooManyNodes`; the GPU unit test that built a 35/36 fixture
+#     now asserts the construction refusal, and MEAN (37) still asserts the GPU
+#     `UnsupportedSquash` fallback.
+#   * 0.34.0 and 0.36.0 change `CompactError` and compaction behaviour; scorer
+#     names no `CompactError` variant, and the compaction parity suite passes.
+#   * 0.35.0 removes the Hypotenuse variants and kernels; scorer names none.
+#   * 0.37.0 and 0.38.0 change the propagate API; scorer does not train.
+# Verified against the v0.38.1 tag (83b97ed) by `cargo clippy --workspace
+# --all-targets --all-features -- -D warnings` and the full scorer test suite
+# (402 lib tests plus every integration suite, 0 failed).
+0.38.1
