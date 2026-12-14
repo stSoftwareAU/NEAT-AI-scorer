@@ -3,7 +3,7 @@
 ## Summary
 
 Phase 2 of the three-phase flow for the `frozen` field (NEAT-AI-core issue
-#964). Advanced the `neat-core` pin from v0.31.10 to v0.38.2, which derives
+`#964`). Advanced the `neat-core` pin from v0.31.10 to v0.38.2, which derives
 `Default` on `NeuronExport` and `SynapseExport` (NEAT-AI-core #969), and
 migrated all 18 `NeuronExport` / `SynapseExport` struct literals to end with
 `..Default::default()` so they keep compiling when the `frozen` field lands.
