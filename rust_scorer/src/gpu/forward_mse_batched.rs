@@ -1373,20 +1373,21 @@ mod tests {
         }
     }
 
-    /// Issue #312: HYPOT/HYPOTv2/MEAN (35..=37) are not yet hosted, so they stay
-    /// unsupported and force a CPU fallback.
+    /// Issue #312: MEAN (37) is not yet hosted, so it stays unsupported and
+    /// forces a CPU fallback. HYPOT/HYPOTv2 (35/36) were retired and are now
+    /// rejected by core at load (neat-core 0.33.0), so only MEAN reaches this
+    /// boundary.
     #[test]
     fn build_batched_network_data_rejects_remaining_aggregate_squashes() {
-        for t in 35u8..=37u8 {
-            let net = rebuilt_with(&synthetic_creature(1, 1, 1), |neurons, _| {
-                neurons[0].squash_type = t;
-            });
-            let err = build_batched_network_data(&[net], 1, 1)
-                .expect_err("remaining aggregate squash must be rejected");
-            match err {
-                GpuPrepareError::UnsupportedSquash(got) => assert_eq!(got, t),
-                other => panic!("expected UnsupportedSquash({t}), got {other:?}"),
-            }
+        let t = 37u8;
+        let net = rebuilt_with(&synthetic_creature(1, 1, 1), |neurons, _| {
+            neurons[0].squash_type = t;
+        });
+        let err = build_batched_network_data(&[net], 1, 1)
+            .expect_err("remaining aggregate squash must be rejected");
+        match err {
+            GpuPrepareError::UnsupportedSquash(got) => assert_eq!(got, t),
+            other => panic!("expected UnsupportedSquash({t}), got {other:?}"),
         }
     }
 

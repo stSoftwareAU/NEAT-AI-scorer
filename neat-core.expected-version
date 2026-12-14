@@ -274,4 +274,25 @@
 # scorer GPU fallback still handles those codes. Core 0.31.1 changes build
 # lifecycle scripts only. CI fmt/clippy passed against this released pin;
 # the required native tests and compaction parity suite remain mandatory.
-0.31.1
+# 0.31.1 -> 0.38.2 (NEAT-AI-core Issue #964 phase 1): acknowledge the breaking
+# minors presented since 0.31.1. None removes a scorer-called API:
+#   * 0.32.0 makes `compact_creature` iterate to a fixed point and adds
+#     `CompactReport::passes`; scorer only receives a report (no literal) and
+#     the compaction parity suite pins the updated behaviour.
+#   * 0.33.0 rejects squash codes 35/36 on load; scorer already removed those
+#     inputs and the GPU fallback test now exercises only MEAN (37).
+#   * 0.34.0 drops `CompactError::ReconnectDrawsExhausted` and the `remove_neuron`
+#     reconnect-draw parameter; scorer calls neither.
+#   * 0.35.0 removes the `Hypotenuse` / `HypotenuseV2` variants and the
+#     sum-of-squares kernels; scorer names neither (remaining HYPOT mentions are
+#     comments only). 0.35.4/0.37.0/0.38.0 change the backprop surface, which
+#     scorer does not call.
+#   * 0.36.0 changes aggressive-prune behaviour; covered by the compaction
+#     parity suite.
+#   * 0.38.2 derives `Default` on `NeuronExport` and `SynapseExport`
+#     (NEAT-AI-core #969), so scorer's struct literals migrate to
+#     `..Default::default()` ahead of the `frozen` field. This is the phase-2
+#     change for NEAT-AI-core Issue #964; no production scoring path changes.
+#
+# Verified by cargo check/clippy/test against the v0.38.2 pin.
+0.38.2

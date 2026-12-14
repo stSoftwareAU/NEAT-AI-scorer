@@ -203,12 +203,14 @@ impl CostKind {
 ///         uuid: "output-0".to_string(),
 ///         bias: 0.0,
 ///         squash: Some("IDENTITY".to_string()),
+///         ..Default::default()
 ///     }],
 ///     synapses: vec![SynapseExport {
 ///         from_uuid: "input-0".to_string(),
 ///         to_uuid: "output-0".to_string(),
 ///         weight: 1.0,
 ///         synapse_type: None,
+///         ..Default::default()
 ///     }],
 ///     semantic_version: Some("4.0.0".to_string()),
 ///     forward_only: true,
