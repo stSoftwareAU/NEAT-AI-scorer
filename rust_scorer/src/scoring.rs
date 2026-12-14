@@ -270,12 +270,14 @@ pub struct ScoreComponents {
 ///         uuid: "output-0".to_string(),
 ///         bias: -0.3,
 ///         squash: Some("IDENTITY".to_string()),
+///         ..Default::default()
 ///     }],
 ///     synapses: vec![SynapseExport {
 ///         from_uuid: "input-0".to_string(),
 ///         to_uuid: "output-0".to_string(),
 ///         weight: 2.0,
 ///         synapse_type: None,
+///         ..Default::default()
 ///     }],
 ///     semantic_version: Some("4.0.0".to_string()),
 ///     forward_only: true,
@@ -826,6 +828,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::needless_update)]
     fn test_magnitude_penalty_gives_every_value_a_gradient() {
         // `(max, avg)` gave a typical weight in a 38k-value creature a gradient
         // of ~1e-12 per decade. The mean over all values must move for ANY
@@ -840,6 +843,7 @@ mod tests {
                 uuid: "output-0".to_string(),
                 bias: 0.1,
                 squash: Some("IDENTITY".to_string()),
+                ..Default::default()
             }],
             synapses: vec![
                 SynapseExport {
@@ -847,12 +851,14 @@ mod tests {
                     to_uuid: "output-0".to_string(),
                     weight: 1e6,
                     synapse_type: None,
+                    ..Default::default()
                 },
                 SynapseExport {
                     from_uuid: "input-1".to_string(),
                     to_uuid: "output-0".to_string(),
                     weight: w,
                     synapse_type: None,
+                    ..Default::default()
                 },
             ],
             semantic_version: Some("4.0.0".to_string()),
@@ -872,6 +878,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::needless_update)]
     fn test_score_components_from_creature() {
         let creature = CreatureExport {
             input: 2,
@@ -883,6 +890,7 @@ mod tests {
                     uuid: "hidden-0".to_string(),
                     bias: 0.5,
                     squash: Some("TANH".to_string()),
+                    ..Default::default()
                 },
                 neat_core::creature::NeuronExport {
                     id: None,
@@ -890,6 +898,7 @@ mod tests {
                     uuid: "output-0".to_string(),
                     bias: -0.3,
                     squash: Some("LOGISTIC".to_string()),
+                    ..Default::default()
                 },
             ],
             synapses: vec![
@@ -898,18 +907,21 @@ mod tests {
                     to_uuid: "hidden-0".to_string(),
                     weight: 1.5,
                     synapse_type: None,
+                    ..Default::default()
                 },
                 neat_core::creature::SynapseExport {
                     from_uuid: "input-1".to_string(),
                     to_uuid: "hidden-0".to_string(),
                     weight: -0.8,
                     synapse_type: None,
+                    ..Default::default()
                 },
                 neat_core::creature::SynapseExport {
                     from_uuid: "hidden-0".to_string(),
                     to_uuid: "output-0".to_string(),
                     weight: 2.0,
                     synapse_type: None,
+                    ..Default::default()
                 },
             ],
             semantic_version: Some("4.1.0".to_string()),
@@ -928,6 +940,7 @@ mod tests {
     }
 
     /// Builds a single-neuron, single-synapse creature for error-path tests.
+    #[allow(clippy::needless_update)]
     fn creature_with(weight: f64, bias: f64) -> CreatureExport {
         CreatureExport {
             input: 1,
@@ -938,12 +951,14 @@ mod tests {
                 uuid: "output-0".to_string(),
                 bias,
                 squash: Some("IDENTITY".to_string()),
+                ..Default::default()
             }],
             synapses: vec![neat_core::creature::SynapseExport {
                 from_uuid: "input-0".to_string(),
                 to_uuid: "output-0".to_string(),
                 weight,
                 synapse_type: None,
+                ..Default::default()
             }],
             semantic_version: Some("4.0.0".to_string()),
             forward_only: false,
