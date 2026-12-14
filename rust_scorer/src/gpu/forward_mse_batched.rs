@@ -1374,38 +1374,20 @@ mod tests {
     }
 
     /// Issue #312: MEAN (37) is not yet hosted, so it stays unsupported and
-    /// forces a CPU fallback. HYPOT/HYPOTv2 (35, 36) are retired in neat-core
-    /// 0.33 (core Issue #831): `CompiledNetwork::from_parts` refuses them with
-    /// `RetiredSquashCode`, so no compiled network carrying them can reach the
-    /// GPU builder at all.
+    /// forces a CPU fallback. HYPOT/HYPOTv2 (35/36) were retired and are now
+    /// rejected by core at load (neat-core 0.33.0), so only MEAN reaches this
+    /// boundary.
     #[test]
     fn build_batched_network_data_rejects_remaining_aggregate_squashes() {
-        for t in 35u8..=36u8 {
-            let base = synthetic_creature(1, 1, 1);
-            let mut neurons = base.neurons().to_vec();
-            neurons[0].squash_type = t;
-            let Err(err) =
-                CompiledNetwork::from_parts(base.num_inputs(), neurons, base.synapses().to_vec())
-            else {
-                panic!("retired squash code {t} must be refused at construction");
-            };
-            assert!(
-                matches!(
-                    err,
-                    neat_core::network::NetworkError::RetiredSquashCode { neuron: 0, code }
-                        if code == t
-                ),
-                "expected RetiredSquashCode({t}), got {err:?}"
-            );
-        }
+        let t = 37u8;
         let net = rebuilt_with(&synthetic_creature(1, 1, 1), |neurons, _| {
-            neurons[0].squash_type = 37;
+            neurons[0].squash_type = t;
         });
         let err = build_batched_network_data(&[net], 1, 1)
             .expect_err("remaining aggregate squash must be rejected");
         match err {
-            GpuPrepareError::UnsupportedSquash(got) => assert_eq!(got, 37),
-            other => panic!("expected UnsupportedSquash(37), got {other:?}"),
+            GpuPrepareError::UnsupportedSquash(got) => assert_eq!(got, t),
+            other => panic!("expected UnsupportedSquash({t}), got {other:?}"),
         }
     }
 
