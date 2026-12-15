@@ -293,6 +293,12 @@
 #     (NEAT-AI-core #969), so scorer's struct literals migrate to
 #     `..Default::default()` ahead of the `frozen` field. This is the phase-2
 #     change for NEAT-AI-core Issue #964; no production scoring path changes.
+#   * 0.39.0 adds the `frozen: Option<bool>` field to `NeuronExport` and
+#     `SynapseExport`, new `CompactError` / `PruneError` variants, and keeps
+#     frozen topology fixed during compaction and pruning (NEAT-AI-core Issue
+#     #964). Scorer's struct literals already use `..Default::default()`
+#     (0.38.2), it matches on neither error enum, and the compaction parity
+#     suite passes unchanged.
 #
-# Verified by cargo check/clippy/test against the v0.38.2 pin.
-0.38.2
+# Verified by cargo check/clippy/test against the v0.39.0 pin.
+0.39.0
