@@ -118,7 +118,9 @@ section to the released version with its date.
   scorer is the retirement of the `MEAN` squash (0.43.0 refuses it at
   `compile_creature`, 0.44.0 deletes `SquashType::Mean`); the tests that used
   `MEAN` as their unhosted-aggregate example now pin core's refusal instead.
-  No production scoring code changed.
+  The README and AGENTS.md state that `MEAN` (and the earlier-retired `HYPOT` /
+  `HYPOTv2`) creatures are refused at compile time and not scored, rather than
+  falling back to the CPU. No production scoring code changed.
 - **`neat-core` v0.38.2 pin and `Default`-based export literals (NEAT-AI-core#964,
   phase 2).** The `neat-core` pin moves from v0.31.10 to v0.38.2, which derives
   `Default` on `NeuronExport` and `SynapseExport` (NEAT-AI-core#969); all 18

@@ -386,9 +386,16 @@ selecting the positive or negative sum on the condition sign. This matches
 now carries a `synapse_type` field. **Constant neurons** are hosted too
 (flagged by `NeuronGpu.is_constant`): the kernel returns their clamped bias and
 ignores their synapses. Together these make the real production creature
-(aggregates + three constant neurons) fully GPU-hostable. The remaining three
-aggregates **HYPOT / HYPOTv2 / MEAN (35..=37)** are still unhosted and force a
-clean CPU fallback via `squash_supported`.
+(aggregates + three constant neurons) fully GPU-hostable. Squash codes
+**35..=37** (`HYPOT` / `HYPOTv2` / `MEAN`) are **retired in `neat-core`** and no
+longer scored at all: core refuses the names at `compile_creature`
+(`CreatureError::UnknownSquash`; `MEAN` since 0.43.0) and rejects the codes when
+a compiled network is built, so such a creature never reaches the GPU
+boundary. That is a compile error, not a hostability fallback: the pre-flight
+treats a compile failure as "not a GPU question" and defers to the scoring path,
+which reports the error. `squash_supported` still returns `false` for any code
+above 34, so a code that compiles but is not hosted (a future aggregate) would
+force a clean CPU fallback.
 
 CPU↔GPU parity across all 32 point-wise squashes is asserted by
 `cpu_vs_gpu_pointwise_squash_coverage`, and across the aggregate + constant
@@ -416,10 +423,12 @@ therefore a **locked contract**, not an implementation detail:
   `condition == 0` record takes the **negative** branch, on the CPU pipeline and
   on both GPU kernels alike.
 - **Never reinterpreted.** An `IF` neuron is never collapsed into an ordinary
-  point-wise squash. Both kernels reduce it inline (Issue #312), and an
-  aggregate they do not host (`HYPOT` / `HYPOTv2` / `MEAN`) fails pre-flight
+  point-wise squash. Both kernels reduce it inline (Issue #312). A retired
+  aggregate (`HYPOT` / `HYPOTv2` / `MEAN`) is refused by `neat-core` at
+  compile time and the creature is **not scored**; an aggregate that compiles
+  but the kernels do not host fails pre-flight
   (`GpuPrepareError::UnsupportedSquash`) so the run falls **closed** to the CPU
-  pipeline instead of scoring the neuron as a weighted sum.
+  pipeline. Neither is ever scored as a weighted sum.
 - **Documented tolerance.** CPU activations are asserted **bit-exactly** against
   an independent reference evaluator; cross-backend per-creature losses are
   asserted within `1e-3` relative error (the repository-wide CPU↔GPU tolerance
@@ -433,7 +442,8 @@ therefore a **locked contract**, not an implementation detail:
 flowchart TD
     C["IF candidate batch"] --> P{"GPU pre-flight<br/>squash_supported"}
     P -- "IF 34 hosted" --> K{"neurons > 256?"}
-    P -- "HYPOT / HYPOTv2 / MEAN" --> CPU["CPU pipeline<br/>(fail closed)"]
+    P -- "compiled but unhosted aggregate" --> CPU["CPU pipeline<br/>(fail closed)"]
+    C -. "HYPOT / HYPOTv2 / MEAN" .-> X["refused by neat-core at compile<br/>(not scored)"]
     K -- "no" --> PRIV["forward_mse_batched<br/>(private array)"]
     K -- "yes" --> SCR["forward_mse_scratch"]
     PRIV --> R["per-candidate loss"]
@@ -809,8 +819,9 @@ A cohort the mode cannot host is scored on the ordinary directory path (GPU
 routing included) after exactly one stderr line
 `[cohort] fallback to directory mode: <reason>`, decided before any training
 data is read. The mode hosts **`MSE` and `RMSE`** only, **forward-only**
-creatures only, no `HYPOT` / `HYPOTv2` / `MEAN` neuron, and a union of at most
-65 536 nodes. It runs on the CPU, and `--cohort` is rejected — before any GPU
+creatures only, and a union of at most 65 536 nodes. (`HYPOT` / `HYPOTv2` /
+`MEAN` are retired in `neat-core`: such a creature is refused at compile time
+and is not scored, so it is a compile error rather than a cohort fallback.) It runs on the CPU, and `--cohort` is rejected — before any GPU
 adapter is selected — with `--race-stdio`, `--gpu on`, `--creature-stdin` and a
 single creature file. Sampling
 (`--sample-rate`) is honoured. Acceptance policy is untouched: callers still

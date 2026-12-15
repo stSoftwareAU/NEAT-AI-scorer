@@ -15,7 +15,12 @@ version bump). That pin move crossed five breaking `neat-core` minors, which
 failed CI (the neat-core breaking-bump gate and the bats gate test), so this
 PR also acknowledges them: `neat-core.expected-version` is now `0.44.1`, and
 `neat-core` 0.43.0's refusal of the retired `MEAN` squash is handled in four
-tests (see Test Plan).
+tests (see Test Plan). The README and AGENTS.md now say plainly that `MEAN`
+(and the earlier-retired `HYPOT` / `HYPOTv2`) creatures are refused by
+`neat-core` at compile time and are no longer scored — a compile error, not a
+GPU or cohort hostability fallback.
+
+Part of stSoftwareAU/NEAT-AI-core#977
 
 ## Spec
 
@@ -36,6 +41,12 @@ tests (see Test Plan).
   gate.
 
 ### Undiscoverable Facts
+
+- Governing upstream requirement for the `MEAN` test changes,
+  stSoftwareAU/NEAT-AI-core#977 ("Reject the MEAN squash on load (phase 2 of
+  #975)"): "Stop recognising the name `MEAN` in `parse_squash_name` (it becomes
+  `CreatureError::UnknownSquash`, as HYPOT did in #830), and reject squash code
+  37 when a compiled network is built (as #831 did for 35 and 36)."
 
 - Intent revalidation: review — reviewed Develop@5a7e1b72c1d0 — since
   2026-12-14T21:35:57Z (issue opened) — 4 overlapping, 0 cited by an owner, 0
@@ -100,6 +111,11 @@ flowchart LR
       replaces `unsupported_aggregate_fails_closed_to_cpu`.
     - `rust_scorer/tests/cohort_parity.rs::unhostable_cohorts_are_refused_before_scoring`
       now asserts core refuses the `MEAN` member instead of the cohort planner.
+- Docs: `README.md` (GPU aggregate coverage, IF parity contract and its
+  diagram, cohort hostability) and `AGENTS.md` (GPU plumbing, cohort scoring)
+  now distinguish retired names refused at compile time from real hostability
+  fallbacks (`squash_supported` above code 34, the cohort planner's remaining
+  rules).
 - `./scripts/check-neat-core-version.sh` passes against the `0.44.1` baseline,
   and `bats tests/scripts` reports 0 failures.
 - `cargo fmt --check` passes. The serde bump itself still adds no tests: the
