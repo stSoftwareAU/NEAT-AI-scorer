@@ -92,19 +92,25 @@ fn gpu_rmse_matches_cpu_rmse_and_is_sqrt_of_mse() {
         backend,
         ctx.clone(),
         1,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("GPU MSE scoring");
-    let gpu_rmse =
-        score_from_creature_dir_gpu(&creatures_dir, &data_dir, backend, ctx, 1, CostKind::Rmse)
-            .expect("GPU RMSE scoring");
+    let gpu_rmse = score_from_creature_dir_gpu(
+        &creatures_dir,
+        &data_dir,
+        backend,
+        ctx,
+        1,
+        CostKind::Rmse.into(),
+    )
+    .expect("GPU RMSE scoring");
 
     // CPU RMSE baseline for the cross-backend parity assertion.
     let cpu_rmse = score_from_creature_dir(
         &creatures_dir,
         &data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Rmse,
+        CostKind::Rmse.into(),
     )
     .expect("CPU RMSE scoring");
 

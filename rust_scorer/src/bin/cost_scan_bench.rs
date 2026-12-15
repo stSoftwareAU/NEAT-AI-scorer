@@ -43,7 +43,7 @@ use neat_core::creature::{compile_creature, parse_creature_json};
 use neat_core::training_data::{TrainingDataConfig, find_bin_files};
 
 use rust_scorer::bench_support::median_ms;
-use rust_scorer::cost::CostKind;
+use rust_scorer::cost::{Cost, CostKind};
 use rust_scorer::creature_width::validate_creature_width;
 use rust_scorer::stream_score::accumulate_cost_sum_forward_only_fused;
 
@@ -95,7 +95,7 @@ struct Report {
 }
 
 fn run_one_cost(
-    cost: CostKind,
+    cost: Cost,
     bin_files: &[PathBuf],
     config: &TrainingDataConfig,
     creature_json: &str,
@@ -216,7 +216,7 @@ fn main() {
     let mut rows: Vec<CostRow> = Vec::new();
     let mut skipped: Vec<SkippedRow> = Vec::new();
     for cost in candidates {
-        match run_one_cost(cost, &bin_files, &config, &creature_json, cli.runs) {
+        match run_one_cost(cost.into(), &bin_files, &config, &creature_json, cli.runs) {
             Ok(row) => rows.push(row),
             Err(e) => skipped.push(SkippedRow {
                 cost: cost.as_str(),

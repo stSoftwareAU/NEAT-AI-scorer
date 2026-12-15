@@ -100,13 +100,19 @@ fn scratch_multi_bin_pipelined_matches_synchronous() {
         backend,
         ctx.clone(),
         1,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("synchronous scratch multi-bin GPU scoring");
 
-    let pipelined =
-        score_from_creature_dir_gpu(&creatures_dir, &data_dir, backend, ctx, 2, CostKind::Mse)
-            .expect("pipelined scratch multi-bin GPU scoring (clamped to sync)");
+    let pipelined = score_from_creature_dir_gpu(
+        &creatures_dir,
+        &data_dir,
+        backend,
+        ctx,
+        2,
+        CostKind::Mse.into(),
+    )
+    .expect("pipelined scratch multi-bin GPU scoring (clamped to sync)");
 
     let _ = std::fs::remove_dir_all(&root);
 

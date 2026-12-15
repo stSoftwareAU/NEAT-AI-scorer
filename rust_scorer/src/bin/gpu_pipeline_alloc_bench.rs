@@ -128,7 +128,7 @@ fn main() {
         backend,
         ctx,
         2, // pipelined path
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("score directory on GPU");
     let elapsed = started.elapsed().as_secs_f64();

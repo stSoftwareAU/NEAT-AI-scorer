@@ -282,7 +282,7 @@ fn cpu_fallback_directory_scoring_matches_the_reference_losses() {
         &creatures_dir,
         &data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("CPU directory scoring");
     assert_eq!(scores.len(), n_candidates);
@@ -460,13 +460,19 @@ fn gpu_candidate_ordering_matches_cpu() {
         &creatures_dir,
         &data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("CPU directory scoring");
     let backend = ctx.backend;
-    let gpu =
-        score_from_creature_dir_gpu(&creatures_dir, &data_dir, backend, ctx, 1, CostKind::Mse)
-            .expect("GPU directory scoring");
+    let gpu = score_from_creature_dir_gpu(
+        &creatures_dir,
+        &data_dir,
+        backend,
+        ctx,
+        1,
+        CostKind::Mse.into(),
+    )
+    .expect("GPU directory scoring");
 
     assert_eq!(cpu.len(), gpu.len(), "both backends score every candidate");
     for (name, cpu_result) in &cpu {

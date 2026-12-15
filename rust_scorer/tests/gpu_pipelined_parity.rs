@@ -90,7 +90,7 @@ fn pipelined_matches_synchronous_scores_over_many_chunks() {
         backend,
         ctx.clone(),
         1, // synchronous
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("synchronous GPU scoring");
 
@@ -100,7 +100,7 @@ fn pipelined_matches_synchronous_scores_over_many_chunks() {
         backend,
         ctx,
         2, // pipelined
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("pipelined GPU scoring");
 

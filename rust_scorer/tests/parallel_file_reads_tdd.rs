@@ -112,7 +112,7 @@ fn score_sampled(files: &[PathBuf], workers: usize, sample: SampleSpec) -> (f64,
     let creature = parse_creature_json(&creature_json()).expect("parse creature");
     let mut network = compile_creature(&creature).expect("compile creature");
     let (loss, records, ..) = accumulate_cost_sum_forward_only_fused_sampled_with_workers(
-        CostKind::Mse,
+        CostKind::Mse.into(),
         files,
         &config(),
         &mut network,
@@ -293,7 +293,7 @@ fn varied_corpus_stays_within_tolerance_and_matches_the_read_buffer_knob() {
     let sequential = {
         let mut network = compile_creature(&creature).expect("compile creature");
         accumulate_cost_sum_forward_only_fused_with_workers(
-            CostKind::Mse,
+            CostKind::Mse.into(),
             &files,
             &config(),
             &mut network,
@@ -305,7 +305,7 @@ fn varied_corpus_stays_within_tolerance_and_matches_the_read_buffer_knob() {
     for workers in [2_usize, 4, 9] {
         let mut network = compile_creature(&creature).expect("compile creature");
         let parallel = accumulate_cost_sum_forward_only_fused_with_workers(
-            CostKind::Mse,
+            CostKind::Mse.into(),
             &files,
             &config(),
             &mut network,

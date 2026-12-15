@@ -99,7 +99,7 @@ fn binary_directory_scores_match_library_entry_point() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("library scoring must succeed");
 
@@ -150,7 +150,7 @@ fn binary_and_library_agree_for_non_default_cost() {
         &creatures,
         &data,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mae,
+        CostKind::Mae.into(),
     )
     .expect("library scoring must succeed");
 

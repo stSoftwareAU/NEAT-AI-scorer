@@ -189,8 +189,9 @@ fn streaming_path_rejects_zero_input_before_opening_any_bin() {
     // A `.bin` that does not exist: reaching the reader would fail with an
     // I/O error, not the width message.
     let bin_files = vec![PathBuf::from("/nonexistent/issue-571/0.bin")];
-    let err = accumulate_cost_sum_forward_only_fused(CostKind::Mse, &bin_files, &config, &mut net)
-        .expect_err("input:0 must be rejected");
+    let err =
+        accumulate_cost_sum_forward_only_fused(CostKind::Mse.into(), &bin_files, &config, &mut net)
+            .expect_err("input:0 must be rejected");
     assert_eq!(err, INPUT_ZERO_MSG);
 }
 
@@ -202,8 +203,9 @@ fn streaming_path_rejects_zero_output_before_opening_any_bin() {
         num_outputs: 0,
     };
     let bin_files = vec![PathBuf::from("/nonexistent/issue-571/0.bin")];
-    let err = accumulate_cost_sum_forward_only_fused(CostKind::Mse, &bin_files, &config, &mut net)
-        .expect_err("output:0 must be rejected");
+    let err =
+        accumulate_cost_sum_forward_only_fused(CostKind::Mse.into(), &bin_files, &config, &mut net)
+            .expect_err("output:0 must be rejected");
     assert_eq!(err, OUTPUT_ZERO_MSG);
 }
 
@@ -214,10 +216,10 @@ fn streaming_path_rejects_zero_output_before_opening_any_bin() {
 #[test]
 fn cost_dispatcher_rejects_zero_widths() {
     let mut net = compiled_identity();
-    let err = accumulate_cost_sum(CostKind::Mse, &mut net, &[0.5, 0.5], 0, 2, true)
+    let err = accumulate_cost_sum(CostKind::Mse.into(), &mut net, &[0.5, 0.5], 0, 2, true)
         .expect_err("input_size 0 must be rejected");
     assert_eq!(err, INPUT_ZERO_MSG);
-    let err = accumulate_cost_sum(CostKind::Mae, &mut net, &[0.5, 0.5], 2, 0, true)
+    let err = accumulate_cost_sum(CostKind::Mae.into(), &mut net, &[0.5, 0.5], 2, 0, true)
         .expect_err("num_outputs 0 must be rejected");
     assert_eq!(err, OUTPUT_ZERO_MSG);
 }

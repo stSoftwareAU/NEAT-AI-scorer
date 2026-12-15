@@ -28,7 +28,7 @@ use neat_core::creature::{compile_creature, parse_creature_json};
 use neat_core::training_data::{TrainingDataConfig, TrainingDataIterator, find_bin_files};
 
 use crate::corpus_guard::assert_records_aligned;
-use crate::cost::CostKind;
+use crate::cost::{Cost, CostKind};
 use crate::creature_width::validate_creature_width;
 use crate::gpu::{GpuBackendLabel, GpuMode};
 use crate::host_report::{DEFAULT_REPORT_RECORD_BYTES, HostReport};
@@ -116,6 +116,22 @@ struct Cli {
     /// usage examples.
     #[arg(long, value_enum, value_name = "NAME", default_value_t = CostKind::default())]
     cost: CostKind,
+
+    /// Per-output weights for `--cost MSE` / `--cost RMSE`: a comma-separated
+    /// list with one positive, finite weight per creature output.
+    ///
+    /// Each output's squared error is multiplied by its weight before the mean
+    /// over outputs, so with every weight `1` the result is plain MSE. Meant
+    /// for creatures whose outputs sit on very different scales, such as one
+    /// forecast per horizon. Refused with any other cost, with a weight count
+    /// that does not match the creature's outputs, and with `--gpu on` and
+    /// `--ensemble`; `--gpu auto` scores on the CPU, and `--cohort` falls back
+    /// to the ordinary directory path. Each result echoes `outputWeights`.
+    /// See the README "Cost function selector" section.
+    // `::std::vec::Vec` stops clap's derive treating this as a repeated flag:
+    // the parser returns the whole list.
+    #[arg(long, value_name = "W1,W2,...", value_parser = parse_output_weights)]
+    output_weights: Option<::std::vec::Vec<f32>>,
 
     /// Record-level sub-sampling rate for the forward-only streaming reader
     /// (Issue #310, multi-fidelity fitness).
@@ -245,6 +261,31 @@ fn parse_record_bytes(raw: &str) -> Result<usize, String> {
     }
 }
 
+/// Parse `--output-weights`: comma-separated `f32`s. Whether each weight is a
+/// positive, finite number is [`Cost::weighted`]'s check, and whether there is
+/// one per output is checked once the creature is loaded.
+fn parse_output_weights(raw: &str) -> Result<Vec<f32>, String> {
+    raw.split(',')
+        .map(|w| {
+            let w = w.trim();
+            w.parse::<f32>()
+                .map_err(|e| format!("invalid --output-weights value '{w}' in '{raw}': {e}"))
+        })
+        .collect()
+}
+
+/// The run's [`Cost`]: `--cost`, weighted by `--output-weights` when given.
+///
+/// The parsed weights are leaked once — a run has exactly one cost, and a
+/// `&'static` slice keeps [`Cost`] `Copy` through every scoring path.
+fn resolve_cost(kind: CostKind, output_weights: Option<&[f32]>) -> Result<Cost, String> {
+    match output_weights {
+        None => Ok(Cost::from(kind)),
+        Some(weights) => Cost::weighted(kind, Box::leak(weights.to_vec().into_boxed_slice()))
+            .map_err(|e| format!("--output-weights: {e}")),
+    }
+}
+
 /// Resolve the `(creature_json, data_dir)` pair from parsed CLI args.
 ///
 /// In stdin mode this blocks reading from `std::io::stdin` until EOF. The
@@ -324,8 +365,11 @@ fn run(cli: &Cli) -> Result<RunOutput, String> {
         None => SampleSpec::full(),
     };
 
+    // `--output-weights`: the cost every path scores with, weights included.
+    let cost = resolve_cost(cli.cost, cli.output_weights.as_deref())?;
+
     // Issue #648: GPU/cost/racing decisions live in `gpu_plan`.
-    gpu_plan::validate_flag_combinations(mode, cli.cost, cli.race_stdio, cli.creature_stdin)?;
+    gpu_plan::validate_flag_combinations(mode, cost, cli.race_stdio, cli.creature_stdin)?;
     gpu_plan::validate_cohort_flags(mode, cli.cohort, cli.race_stdio, cli.creature_stdin)?;
     gpu_plan::validate_ensemble_flags(
         mode,
@@ -346,7 +390,7 @@ fn run(cli: &Cli) -> Result<RunOutput, String> {
             &creature_json,
             &data_path,
             GpuBackendLabel::CpuFallback,
-            cli.cost,
+            cost,
             &sample,
         )
         .map(|r| RunOutput::Single(Box::new(r)));
@@ -374,7 +418,7 @@ fn run(cli: &Cli) -> Result<RunOutput, String> {
         let (results, report) = ensemble::score_from_creature_dir_ensemble(
             creature_path,
             data_path,
-            cli.cost,
+            cost,
             &sample,
             cli.ensemble_top_k,
         )?;
@@ -387,7 +431,7 @@ fn run(cli: &Cli) -> Result<RunOutput, String> {
                 creature_path.display()
             ));
         }
-        match cohort::score_from_creature_dir_cohort(creature_path, data_path, cli.cost, &sample)? {
+        match cohort::score_from_creature_dir_cohort(creature_path, data_path, cost, &sample)? {
             cohort::CohortRun::Hosted { results, stats } => {
                 eprintln!("{stats}");
                 return Ok(RunOutput::Multi(results));
@@ -405,10 +449,10 @@ fn run(cli: &Cli) -> Result<RunOutput, String> {
         // CPU path with the caller's policy in the loop, so it is resolved
         // before any GPU routing.
         if cli.race_stdio {
-            return run_racing_directory(creature_path, data_path, cli.cost, &sample)
+            return run_racing_directory(creature_path, data_path, cost, &sample)
                 .map(RunOutput::Multi);
         }
-        run_creature_directory(cli, mode, up_front_gpu, &sample).map(RunOutput::Multi)
+        run_creature_directory(cli, mode, cost, up_front_gpu, &sample).map(RunOutput::Multi)
     } else {
         let creature_json = fs::read_to_string(creature_path).map_err(|e| {
             format!(
@@ -422,7 +466,7 @@ fn run(cli: &Cli) -> Result<RunOutput, String> {
             &creature_json,
             data_path,
             GpuBackendLabel::CpuFallback,
-            cli.cost,
+            cost,
             &sample,
         )
         .map(|r| RunOutput::Single(Box::new(r)))
@@ -434,12 +478,13 @@ fn run(cli: &Cli) -> Result<RunOutput, String> {
 fn run_creature_directory(
     cli: &Cli,
     mode: GpuMode,
+    cost: Cost,
     up_front_gpu: Option<gpu_plan::GpuSelection>,
     sample: &SampleSpec,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     let creature_path = &cli.args[0];
     let data_path = &cli.args[1];
-    let plan = gpu_plan::plan_directory(mode, cli.cost, creature_path);
+    let plan = gpu_plan::plan_directory(mode, cost, creature_path);
     for note in &plan.notes {
         eprintln!("{note}");
     }
@@ -451,7 +496,7 @@ fn run_creature_directory(
             creature_path,
             data_path,
             GpuBackendLabel::CpuFallback,
-            cli.cost,
+            cost,
             sample,
         )
     };
@@ -477,7 +522,7 @@ fn run_creature_directory(
                 backend,
                 ctx,
                 2,
-                cli.cost,
+                cost,
                 sample,
             )
         },
@@ -495,7 +540,7 @@ fn run_creature_directory(
 fn run_racing_directory(
     creatures_dir: &Path,
     data_path: &Path,
-    cost: CostKind,
+    cost: Cost,
     sample: &SampleSpec,
 ) -> Result<BTreeMap<String, ScoreResult>, String> {
     let stdin = std::io::stdin();
@@ -531,7 +576,7 @@ fn score_from_json(
     // Issue #121 — resolved cost selector. Dispatched through the fused
     // streaming path for `forwardOnly` creatures and through a per-record
     // `accumulate_cost_sum` call for recurrent creatures.
-    cost: CostKind,
+    cost: Cost,
     // Issue #310 — record-level sub-sampling spec; applies to both the fused
     // forward-only path and the per-record recurrent path so the flag never
     // silently no-ops for a single creature.
@@ -710,6 +755,7 @@ fn score_from_json(
         cost_name: cost.as_str().to_string(),
         // Issue #310: report the effective rate only when sub-sampling ran.
         sample_rate: (!sample.is_full()).then_some(sample.rate()),
+        output_weights: cost.output_weights(),
     })
 }
 
@@ -866,6 +912,7 @@ mod tests {
             creature_stdin: false,
             gpu: None,
             cost: CostKind::default(),
+            output_weights: None,
             sample_rate: None,
             sample_phase: 0,
             race_stdio: false,
@@ -1049,7 +1096,7 @@ mod tests {
             &forward_json,
             &data_dir,
             GpuBackendLabel::CpuFallback,
-            CostKind::default(),
+            CostKind::default().into(),
             &SampleSpec::full(),
         )
         .unwrap();
@@ -1057,7 +1104,7 @@ mod tests {
             &recurrent_json,
             &data_dir,
             GpuBackendLabel::CpuFallback,
-            CostKind::default(),
+            CostKind::default().into(),
             &SampleSpec::full(),
         )
         .unwrap();
@@ -1163,6 +1210,7 @@ mod tests {
             gpu_dispatch_count: None,
             cost_name: "MSE".to_string(),
             sample_rate: None,
+            output_weights: None,
         };
         let json = serde_json::to_string_pretty(&result).unwrap();
         // Verify camelCase keys in output
@@ -1252,7 +1300,7 @@ mod tests {
             &json,
             &data_dir,
             GpuBackendLabel::CpuFallback,
-            CostKind::default(),
+            CostKind::default().into(),
             &SampleSpec::full(),
         )
         .unwrap();
@@ -1272,6 +1320,7 @@ mod tests {
             creature_stdin: true,
             gpu: None,
             cost: CostKind::default(),
+            output_weights: None,
             sample_rate: None,
             sample_phase: 0,
             race_stdio: false,
@@ -1296,6 +1345,7 @@ mod tests {
             creature_stdin: false,
             gpu: None,
             cost: CostKind::default(),
+            output_weights: None,
             sample_rate: None,
             sample_phase: 0,
             race_stdio: false,
@@ -1325,7 +1375,7 @@ mod tests {
             "not json",
             &data_dir,
             GpuBackendLabel::CpuFallback,
-            CostKind::default(),
+            CostKind::default().into(),
             &SampleSpec::full(),
         )
         .expect_err("invalid JSON should fail");
@@ -1357,7 +1407,7 @@ mod tests {
                     &json,
                     &missing_data,
                     GpuBackendLabel::CpuFallback,
-                    CostKind::default(),
+                    CostKind::default().into(),
                     &SampleSpec::full(),
                 )
                 .expect_err("widthless creature must be rejected");
@@ -1463,7 +1513,7 @@ mod tests {
             &json,
             &data_dir,
             GpuBackendLabel::CpuFallback,
-            CostKind::default(),
+            CostKind::default().into(),
             &SampleSpec::full(),
         )
         .unwrap();

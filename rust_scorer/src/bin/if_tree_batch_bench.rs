@@ -205,13 +205,13 @@ fn bench(cli: &Cli, fixture: &Fixture) -> Result<BenchReport, String> {
                 backend,
                 Arc::clone(ctx),
                 1,
-                CostKind::Mse,
+                CostKind::Mse.into(),
             ),
             None => score_from_creature_dir(
                 &fixture.creatures_dir,
                 &fixture.data_dir,
                 backend,
-                CostKind::Mse,
+                CostKind::Mse.into(),
             ),
         }
         .map_err(|e| format!("scoring run failed: {e}"))?;

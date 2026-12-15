@@ -62,7 +62,7 @@ use neat_core::training_data::{TrainingDataConfig, find_bin_files};
 use rayon::prelude::*;
 use serde::Serialize;
 
-use crate::cost::CostKind;
+use crate::cost::{Cost, CostKind};
 use crate::gpu::GpuBackendLabel;
 use crate::multi_score::{
     self, DirectoryRunMeta, finalise_directory_results, load_creatures_from_dir,
@@ -300,15 +300,14 @@ fn outputs_and_mse_sum(
 pub fn score_from_creature_dir_ensemble(
     creatures_dir: &Path,
     data_path: &Path,
-    cost: CostKind,
+    cost: Cost,
     sample: &SampleSpec,
     top_k: Option<usize>,
 ) -> Result<(BTreeMap<String, ScoreResult>, EnsembleReport), String> {
     let started = Instant::now();
-    if cost != CostKind::Mse {
+    if cost != Cost::from(CostKind::Mse) {
         return Err(format!(
-            "--ensemble needs --cost MSE (the ambiguity decomposition is a squared-error identity); got {}",
-            cost.as_str()
+            "--ensemble needs --cost MSE without --output-weights (the ambiguity decomposition is a plain squared-error identity); got {cost}"
         ));
     }
     let loaded = load_creatures_from_dir(creatures_dir)?;

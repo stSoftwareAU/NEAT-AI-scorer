@@ -21,6 +21,15 @@
 //! `#[arg(long, value_enum, …)]`, and has been removed — the tests that pinned
 //! the upstream cost-name parity now exercise `CostKind::from_str`, the parser
 //! production actually uses.
+//!
+//! Output weights: [`Cost`] pairs a [`CostKind`] with optional per-output
+//! weights (`--output-weights`). Weighted `MSE`/`RMSE` multiply each output's
+//! squared error by its weight before the mean over outputs, for creatures
+//! whose outputs sit on very different scales (one forecast per horizon). The
+//! maths is neat-core's [`neat_core::weighted_mse_sum_batch_packed`]; the GPU
+//! kernels have no per-output weights, so a weighted cost always runs on CPU.
+
+use std::fmt;
 
 use clap::ValueEnum;
 use neat_core::network::CompiledNetwork;
@@ -171,6 +180,111 @@ impl CostKind {
     }
 }
 
+/// The cost a run scores with: a [`CostKind`] plus optional per-output
+/// weights.
+///
+/// Every scoring path threads this `Copy` value instead of a bare
+/// [`CostKind`], so output weights reach the per-chunk dispatch
+/// ([`accumulate_cost_sum`]) on every path without global state. Weights are
+/// `&'static` because a run's cost is fixed for its whole life: the CLI leaks
+/// the parsed list once.
+///
+/// # Examples
+///
+/// ```
+/// use rust_scorer::cost::{Cost, CostKind};
+/// static WEIGHTS: [f32; 2] = [2.0, 0.25];
+/// let plain = Cost::from(CostKind::Mse);
+/// let weighted = Cost::weighted(CostKind::Mse, &WEIGHTS).unwrap();
+/// assert_eq!(weighted.as_str(), plain.as_str());
+/// assert!(plain.gpu_supported() && !weighted.gpu_supported());
+/// assert!(Cost::weighted(CostKind::Mae, &WEIGHTS).is_err());
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Cost {
+    kind: CostKind,
+    output_weights: Option<&'static [f32]>,
+}
+
+impl From<CostKind> for Cost {
+    fn from(kind: CostKind) -> Self {
+        Self {
+            kind,
+            output_weights: None,
+        }
+    }
+}
+
+impl Cost {
+    /// `kind` with one weight per output.
+    ///
+    /// # Errors
+    ///
+    /// When `kind` is not [`CostKind::Mse`] or [`CostKind::Rmse`] (weights
+    /// scale squared error), or a weight is not a positive, finite number.
+    /// Whether there is one weight per output is checked once the creature's
+    /// output count is known, by [`accumulate_cost_sum`].
+    pub fn weighted(kind: CostKind, output_weights: &'static [f32]) -> Result<Self, String> {
+        if !matches!(kind, CostKind::Mse | CostKind::Rmse) {
+            return Err(format!(
+                "output weights need cost MSE or RMSE; got {}",
+                kind.as_str()
+            ));
+        }
+        if output_weights.is_empty() {
+            return Err("output weights need at least one weight".to_string());
+        }
+        neat_core::validate_output_weights(output_weights, output_weights.len())
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            kind,
+            output_weights: Some(output_weights),
+        })
+    }
+
+    /// The cost function.
+    pub const fn kind(self) -> CostKind {
+        self.kind
+    }
+
+    /// The per-output weights, when set.
+    pub const fn output_weights(self) -> Option<&'static [f32]> {
+        self.output_weights
+    }
+
+    /// The cost's name ([`CostKind::as_str`]); weights do not change it.
+    pub const fn as_str(self) -> &'static str {
+        self.kind.as_str()
+    }
+
+    /// Whether the GPU kernels can score this cost: [`CostKind::gpu_supported`]
+    /// and no output weights (the kernels have none).
+    pub const fn gpu_supported(self) -> bool {
+        self.kind.gpu_supported() && self.output_weights.is_none()
+    }
+
+    /// See [`CostKind::gpu_error_code`].
+    pub const fn gpu_error_code(self) -> u32 {
+        self.kind.gpu_error_code()
+    }
+
+    /// See [`CostKind::finalise_mean`]; weights do not change finalisation.
+    pub fn finalise_mean(self, error_sum: f64, record_count: usize) -> f64 {
+        self.kind.finalise_mean(error_sum, record_count)
+    }
+}
+
+/// The cost's name, plus "with output weights" when weighted — for messages.
+impl fmt::Display for Cost {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())?;
+        if self.output_weights.is_some() {
+            f.write_str(" with output weights")?;
+        }
+        Ok(())
+    }
+}
+
 /// Issue #121 — per-chunk cost dispatch.
 ///
 /// Routes a packed `[inputs..., targets...]` chunk to the matching
@@ -185,7 +299,13 @@ impl CostKind {
 /// without churning every call site.
 ///
 /// Returns `Err` when `chunk`'s float length is not a whole multiple of the
-/// `input_size + num_outputs` record stride (a malformed packed chunk).
+/// `input_size + num_outputs` record stride (a malformed packed chunk), or
+/// when `cost` carries output weights that are not one per output.
+///
+/// With output weights ([`Cost::weighted`]) the sum is neat-core's
+/// [`neat_core::weighted_mse_sum_batch_packed`]. This is the one place every
+/// scoring path learns the creature's output count against the weights, so
+/// a wrong count fails here — on the first chunk — whichever path runs.
 ///
 /// # Examples
 ///
@@ -219,14 +339,14 @@ impl CostKind {
 /// let mut network = compile_creature(&creature).unwrap();
 ///
 /// // One packed record `[input, target]`; MSE sum is finite and non-negative.
-/// let sum = accumulate_cost_sum(CostKind::Mse, &mut network, &[0.5, 0.5], 1, 1, true).unwrap();
+/// let sum = accumulate_cost_sum(CostKind::Mse.into(), &mut network, &[0.5, 0.5], 1, 1, true).unwrap();
 /// assert!(sum.is_finite() && sum >= 0.0);
 ///
 /// // A chunk length that is not a whole multiple of the 2-value stride errors.
-/// assert!(accumulate_cost_sum(CostKind::Mse, &mut network, &[0.5], 1, 1, true).is_err());
+/// assert!(accumulate_cost_sum(CostKind::Mse.into(), &mut network, &[0.5], 1, 1, true).is_err());
 /// ```
 pub fn accumulate_cost_sum(
-    kind: CostKind,
+    cost: Cost,
     network: &mut CompiledNetwork,
     chunk: &[f32],
     input_size: usize,
@@ -253,7 +373,21 @@ pub fn accumulate_cost_sum(
             values_per_record
         ));
     }
-    Ok(match kind {
+    if let Some(weights) = cost.output_weights() {
+        // `Cost::weighted` admits MSE and RMSE only; RMSE's `sqrt` is applied
+        // at finalisation, as for the unweighted sum. neat-core refuses a
+        // weight count that does not match `num_outputs`.
+        return neat_core::weighted_mse_sum_batch_packed(
+            network,
+            chunk,
+            input_size,
+            num_outputs,
+            forward_only,
+            weights,
+        )
+        .map_err(|e| e.to_string());
+    }
+    Ok(match cost.kind() {
         // Issue #339: RMSE reuses the MSE squared-error sum unchanged — the
         // only difference is the host-side `sqrt` applied in
         // [`CostKind::finalise_mean`], never here in the per-chunk sum.
@@ -463,9 +597,11 @@ mod tests {
         let chunk = vec![2.0_f32, 0.5_f32, -1.0_f32, 0.5_f32];
 
         let mut net_mse = compile_creature(&creature).unwrap();
-        let mse = accumulate_cost_sum(CostKind::Mse, &mut net_mse, &chunk, 1, 1, true).unwrap();
+        let mse =
+            accumulate_cost_sum(CostKind::Mse.into(), &mut net_mse, &chunk, 1, 1, true).unwrap();
         let mut net_rmse = compile_creature(&creature).unwrap();
-        let rmse = accumulate_cost_sum(CostKind::Rmse, &mut net_rmse, &chunk, 1, 1, true).unwrap();
+        let rmse =
+            accumulate_cost_sum(CostKind::Rmse.into(), &mut net_rmse, &chunk, 1, 1, true).unwrap();
         assert_eq!(
             mse, rmse,
             "RMSE must reuse the MSE squared-error sum unchanged (mse={mse}, rmse={rmse})"
@@ -568,7 +704,7 @@ mod tests {
         let direct = categorical_error_sum_batch_packed(&mut net_direct, &chunk, 2, 2, true);
         let mut net_dispatch = compile_creature(&creature).unwrap();
         let via_dispatch = accumulate_cost_sum(
-            CostKind::CategoricalError,
+            CostKind::CategoricalError.into(),
             &mut net_dispatch,
             &chunk,
             2,
@@ -604,7 +740,7 @@ mod tests {
         let mut net = compile_creature(&creature).unwrap();
         // Stride is 2 (1 input + 1 output); 3 floats is one-and-a-half records.
         let chunk = vec![0.5_f32, 0.5_f32, 0.25_f32];
-        let err = accumulate_cost_sum(CostKind::Mse, &mut net, &chunk, 1, 1, true)
+        let err = accumulate_cost_sum(CostKind::Mse.into(), &mut net, &chunk, 1, 1, true)
             .expect_err("misaligned chunk must be rejected");
         assert!(
             err.contains("Malformed record chunk"),
@@ -636,7 +772,7 @@ mod tests {
         let collected: Result<Vec<f64>, String> = nets
             .par_iter_mut()
             .zip(slices)
-            .map(|(net, slice)| accumulate_cost_sum(CostKind::Mse, net, slice, 1, 1, true))
+            .map(|(net, slice)| accumulate_cost_sum(CostKind::Mse.into(), net, slice, 1, 1, true))
             .collect();
         let err = collected.expect_err("malformed slice must propagate as Err, not panic");
         assert!(
@@ -667,7 +803,7 @@ mod tests {
         let direct = mse_sum_batch_packed(&mut net_a, &chunk, 1, 1, true);
         let mut net_b = compile_creature(&creature).unwrap();
         let via_dispatch =
-            accumulate_cost_sum(CostKind::Mse, &mut net_b, &chunk, 1, 1, true).unwrap();
+            accumulate_cost_sum(CostKind::Mse.into(), &mut net_b, &chunk, 1, 1, true).unwrap();
         assert!(
             (direct - via_dispatch).abs() < 1e-12,
             "dispatch must match direct mse_sum_batch_packed (direct={direct}, dispatch={via_dispatch})"
@@ -692,9 +828,11 @@ mod tests {
         let chunk = vec![2.0_f32, 0.5_f32];
 
         let mut net_mse = compile_creature(&creature).unwrap();
-        let mse = accumulate_cost_sum(CostKind::Mse, &mut net_mse, &chunk, 1, 1, true).unwrap();
+        let mse =
+            accumulate_cost_sum(CostKind::Mse.into(), &mut net_mse, &chunk, 1, 1, true).unwrap();
         let mut net_mae = compile_creature(&creature).unwrap();
-        let mae = accumulate_cost_sum(CostKind::Mae, &mut net_mae, &chunk, 1, 1, true).unwrap();
+        let mae =
+            accumulate_cost_sum(CostKind::Mae.into(), &mut net_mae, &chunk, 1, 1, true).unwrap();
         assert!(
             mse > 0.0 && mae > 0.0,
             "both should be positive: mse={mse}, mae={mae}"
@@ -729,5 +867,154 @@ mod tests {
         unsafe {
             std::env::remove_var("NEAT_SCORER_COST");
         }
+    }
+
+    /// A two-output identity creature: output `j` copies input `j`.
+    fn two_output_identity() -> CompiledNetwork {
+        use neat_core::creature::{compile_creature, parse_creature_json};
+        let json = r#"{"input":2,"output":2,"forwardOnly":true,"neurons":[
+            {"type":"output","uuid":"output-0","bias":0.0,"squash":"IDENTITY"},
+            {"type":"output","uuid":"output-1","bias":0.0,"squash":"IDENTITY"}
+        ],"synapses":[
+            {"fromUUID":"input-0","toUUID":"output-0","weight":1.0},
+            {"fromUUID":"input-1","toUUID":"output-1","weight":1.0}
+        ]}"#;
+        compile_creature(&parse_creature_json(json).unwrap()).unwrap()
+    }
+
+    /// `[in0, in1, t0, t1]` per record; errors are (1, 2) then (0.5, 3).
+    const TWO_OUTPUT_CHUNK: [f32; 8] = [1.0, 2.0, 0.0, 0.0, 0.5, 1.0, 0.0, 4.0];
+
+    /// An unweighted [`Cost`] behaves exactly like its [`CostKind`].
+    #[test]
+    fn cost_from_kind_delegates_to_the_kind() {
+        for &kind in CostKind::value_variants() {
+            let cost = Cost::from(kind);
+            assert_eq!(cost.kind(), kind);
+            assert_eq!(cost.output_weights(), None);
+            assert_eq!(cost.as_str(), kind.as_str());
+            assert_eq!(cost.to_string(), kind.as_str());
+            assert_eq!(cost.gpu_supported(), kind.gpu_supported());
+            assert_eq!(cost.gpu_error_code(), kind.gpu_error_code());
+            assert_eq!(cost.finalise_mean(9.0, 3), kind.finalise_mean(9.0, 3));
+        }
+        assert_eq!(Cost::default(), Cost::from(CostKind::Mse));
+    }
+
+    /// Output weights keep the cost's name and finalisation but never run on
+    /// the GPU (the kernels have no per-output weights).
+    #[test]
+    fn weighted_cost_keeps_name_and_runs_on_cpu_only() {
+        static WEIGHTS: [f32; 2] = [2.0, 0.25];
+        let mse = Cost::weighted(CostKind::Mse, &WEIGHTS).unwrap();
+        assert_eq!(mse.kind(), CostKind::Mse);
+        assert_eq!(mse.output_weights(), Some(&WEIGHTS[..]));
+        assert_eq!(mse.as_str(), "MSE");
+        assert_eq!(mse.to_string(), "MSE with output weights");
+        assert!(!mse.gpu_supported());
+        assert_eq!(mse.finalise_mean(8.0, 2), 4.0);
+
+        let rmse = Cost::weighted(CostKind::Rmse, &WEIGHTS).unwrap();
+        assert_eq!(rmse.as_str(), "RMSE");
+        assert!(!rmse.gpu_supported());
+        assert_eq!(rmse.finalise_mean(8.0, 2), 2.0);
+    }
+
+    /// Output weights weight squared error, so only MSE and RMSE take them.
+    #[test]
+    fn weighted_cost_refuses_costs_other_than_mse_and_rmse() {
+        static WEIGHTS: [f32; 1] = [1.0];
+        for &kind in CostKind::value_variants() {
+            let got = Cost::weighted(kind, &WEIGHTS);
+            if matches!(kind, CostKind::Mse | CostKind::Rmse) {
+                assert!(got.is_ok(), "{} must take output weights", kind.as_str());
+            } else {
+                let err = got.expect_err("only MSE and RMSE take output weights");
+                assert!(
+                    err.contains(kind.as_str()) && err.contains("MSE or RMSE"),
+                    "error must name the cost and the supported ones, got: {err}"
+                );
+            }
+        }
+    }
+
+    /// A zero, negative or non-finite weight is refused up front, with
+    /// neat-core's message.
+    #[test]
+    fn weighted_cost_refuses_weights_that_are_not_positive_and_finite() {
+        static ZERO: [f32; 2] = [1.0, 0.0];
+        static NEGATIVE: [f32; 1] = [-1.0];
+        static NAN: [f32; 1] = [f32::NAN];
+        static INFINITE: [f32; 1] = [f32::INFINITY];
+        static EMPTY: [f32; 0] = [];
+        for weights in [&ZERO[..], &NEGATIVE, &NAN, &INFINITE] {
+            let err = Cost::weighted(CostKind::Mse, weights).expect_err("must refuse");
+            assert!(err.contains("positive, finite"), "got: {err}");
+        }
+        assert!(Cost::weighted(CostKind::Mse, &EMPTY).is_err());
+    }
+
+    /// The weighted sum is neat-core's `weighted_mse_sum_batch_packed`, for
+    /// MSE and RMSE alike (RMSE only adds the `sqrt` at finalisation).
+    #[test]
+    fn accumulate_cost_sum_weighted_matches_neat_core() {
+        static WEIGHTS: [f32; 2] = [2.0, 0.25];
+        let mut net = two_output_identity();
+        let expected = neat_core::weighted_mse_sum_batch_packed(
+            &mut net,
+            &TWO_OUTPUT_CHUNK,
+            2,
+            2,
+            true,
+            &WEIGHTS,
+        )
+        .unwrap();
+        // Hand-computed: (2·1 + 0.25·4)/2 + (2·0.25 + 0.25·9)/2 = 1.5 + 1.375.
+        assert!((expected - 2.875).abs() < 1e-12, "got {expected}");
+        for kind in [CostKind::Mse, CostKind::Rmse] {
+            let cost = Cost::weighted(kind, &WEIGHTS).unwrap();
+            let mut net = two_output_identity();
+            let got = accumulate_cost_sum(cost, &mut net, &TWO_OUTPUT_CHUNK, 2, 2, true).unwrap();
+            assert_eq!(got, expected, "{}", kind.as_str());
+        }
+    }
+
+    /// With every weight 1.0 the weighted sum equals the plain MSE sum.
+    #[test]
+    fn accumulate_cost_sum_unit_weights_equal_plain_mse() {
+        static UNIT: [f32; 2] = [1.0, 1.0];
+        let mut net = two_output_identity();
+        let plain = accumulate_cost_sum(
+            CostKind::Mse.into(),
+            &mut net,
+            &TWO_OUTPUT_CHUNK,
+            2,
+            2,
+            true,
+        )
+        .unwrap();
+        let mut net = two_output_identity();
+        let unit = Cost::weighted(CostKind::Mse, &UNIT).unwrap();
+        let weighted = accumulate_cost_sum(unit, &mut net, &TWO_OUTPUT_CHUNK, 2, 2, true).unwrap();
+        assert!(
+            (plain - weighted).abs() < 1e-12,
+            "plain={plain} weighted={weighted}"
+        );
+        assert!(plain > 0.0);
+    }
+
+    /// One weight per output: a count that does not match the creature's
+    /// outputs fails loud with neat-core's message, never silently scored.
+    #[test]
+    fn accumulate_cost_sum_refuses_a_weight_count_that_does_not_match_the_outputs() {
+        static THREE: [f32; 3] = [1.0, 1.0, 1.0];
+        let mut net = two_output_identity();
+        let cost = Cost::weighted(CostKind::Mse, &THREE).unwrap();
+        let err = accumulate_cost_sum(cost, &mut net, &TWO_OUTPUT_CHUNK, 2, 2, true)
+            .expect_err("wrong weight count must be refused");
+        assert!(
+            err.contains("3 output weights given for a creature with 2 outputs"),
+            "got: {err}"
+        );
     }
 }

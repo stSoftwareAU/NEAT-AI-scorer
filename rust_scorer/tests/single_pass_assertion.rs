@@ -75,7 +75,7 @@ fn sweeps_for_batch(n_creatures: usize, bin_files: usize) -> u64 {
         &creatures_dir,
         &data_dir,
         GpuBackendLabel::CpuFallback,
-        CostKind::Mse,
+        CostKind::Mse.into(),
     )
     .expect("scoring must succeed");
 

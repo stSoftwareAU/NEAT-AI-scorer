@@ -251,7 +251,7 @@ pub enum ScoringPath {
 ///
 /// `false` for every path means "no GPU paths shipped as default" — i.e. the
 /// negative-result outcome from the Performance Task Workflow.
-pub fn auto_should_use_gpu(path: ScoringPath, cost: crate::cost::CostKind) -> bool {
+pub fn auto_should_use_gpu(path: ScoringPath, cost: crate::cost::Cost) -> bool {
     // Issue #121/#316: the batched/scratch GPU kernels host MSE, RMSE and MAE.
     // Any other cost forces a silent CPU fallback under Auto.
     if !cost.gpu_supported() {
@@ -286,7 +286,7 @@ pub fn auto_should_use_gpu(path: ScoringPath, cost: crate::cost::CostKind) -> bo
 /// (Issue #467 — the tax is material for wide-input creature pools).
 pub(crate) fn auto_should_use_gpu_directory(
     probe: Option<crate::multi_score::DirectoryGpuProbe>,
-    cost: crate::cost::CostKind,
+    cost: crate::cost::Cost,
 ) -> bool {
     if !auto_should_use_gpu(ScoringPath::CreatureDirectory, cost) {
         return false;
@@ -321,7 +321,7 @@ pub(crate) fn auto_topology_fallback_note(
     // path, so a future single-creature GPU kernel must not silently inherit
     // the directory-topology note.
     path: ScoringPath,
-    cost: crate::cost::CostKind,
+    cost: crate::cost::Cost,
     probe: Option<crate::multi_score::DirectoryGpuProbe>,
 ) -> Option<String> {
     if !matches!(mode, GpuMode::Auto)
@@ -372,16 +372,15 @@ pub(crate) fn auto_topology_fallback_note(
 pub(crate) fn auto_cost_fallback_note(
     mode: GpuMode,
     path: ScoringPath,
-    cost: crate::cost::CostKind,
+    cost: crate::cost::Cost,
 ) -> Option<String> {
     if !matches!(mode, GpuMode::Auto) || cost.gpu_supported() {
         return None;
     }
     match path {
         ScoringPath::CreatureDirectory => Some(format!(
-            "[gpu] auto fallback to CPU directory mode: cost {} is not GPU-supported \
-             (the batched/scratch kernels host MSE, RMSE and MAE); rerun with --gpu off to skip GPU detection",
-            cost.as_str()
+            "[gpu] auto fallback to CPU directory mode: cost {cost} is not GPU-supported \
+             (the batched/scratch kernels host unweighted MSE, RMSE and MAE); rerun with --gpu off to skip GPU detection"
         )),
         // The single-creature path is always CPU regardless of cost, so there
         // is no cost-driven fallback to explain.
@@ -610,7 +609,7 @@ mod tests {
         // path on CPU.
         assert!(!auto_should_use_gpu(
             ScoringPath::SingleCreature,
-            crate::cost::CostKind::Mse
+            crate::cost::CostKind::Mse.into()
         ));
     }
 
@@ -619,7 +618,7 @@ mod tests {
         // Issue #82 — synthetic all-private pools at N=50 / 200 MB beat CPU+PGO.
         assert!(auto_should_use_gpu(
             ScoringPath::CreatureDirectory,
-            crate::cost::CostKind::Mse
+            crate::cost::CostKind::Mse.into()
         ));
     }
 
@@ -630,7 +629,7 @@ mod tests {
         // CPU purely because the cost is RMSE).
         assert!(auto_should_use_gpu(
             ScoringPath::CreatureDirectory,
-            crate::cost::CostKind::Rmse
+            crate::cost::CostKind::Rmse.into()
         ));
     }
 
@@ -641,7 +640,7 @@ mod tests {
         // path exactly like MSE/RMSE rather than forcing a CPU cost fallback.
         assert!(auto_should_use_gpu(
             ScoringPath::CreatureDirectory,
-            crate::cost::CostKind::Mae
+            crate::cost::CostKind::Mae.into()
         ));
     }
 
@@ -691,7 +690,7 @@ mod tests {
         assert!(!probe.shallow, "1666 hidden neurons is not shallow");
         assert!(!auto_should_use_gpu_directory(
             Some(probe),
-            crate::cost::CostKind::Mse
+            crate::cost::CostKind::Mse.into()
         ));
     }
 
@@ -711,7 +710,7 @@ mod tests {
         assert!(probe.shallow, "the Enceladus shape is shallow");
         assert!(auto_should_use_gpu_directory(
             Some(probe),
-            crate::cost::CostKind::Mse
+            crate::cost::CostKind::Mse.into()
         ));
     }
 
@@ -726,7 +725,7 @@ mod tests {
             auto_topology_fallback_note(
                 GpuMode::Auto,
                 ScoringPath::CreatureDirectory,
-                crate::cost::CostKind::Mse,
+                crate::cost::CostKind::Mse.into(),
                 probe,
             ),
             None
@@ -743,7 +742,7 @@ mod tests {
         let note = auto_topology_fallback_note(
             GpuMode::Auto,
             ScoringPath::CreatureDirectory,
-            crate::cost::CostKind::Mse,
+            crate::cost::CostKind::Mse.into(),
             crate::multi_score::gpu_directory_probe_for_dir(&dir),
         )
         .expect("note");
@@ -763,7 +762,7 @@ mod tests {
             crate::cost::CostKind::CategoricalError,
         ] {
             assert!(
-                !auto_should_use_gpu(ScoringPath::CreatureDirectory, cost),
+                !auto_should_use_gpu(ScoringPath::CreatureDirectory, cost.into()),
                 "Auto must fall back to CPU for unsupported cost {} until a kernel ships",
                 cost.as_str()
             );
@@ -782,8 +781,11 @@ mod tests {
             crate::cost::CostKind::CrossEntropy,
             crate::cost::CostKind::CategoricalError,
         ] {
-            let note = auto_cost_fallback_note(GpuMode::Auto, ScoringPath::CreatureDirectory, cost)
-                .unwrap_or_else(|| panic!("expected a fallback note for cost {}", cost.as_str()));
+            let note =
+                auto_cost_fallback_note(GpuMode::Auto, ScoringPath::CreatureDirectory, cost.into())
+                    .unwrap_or_else(|| {
+                        panic!("expected a fallback note for cost {}", cost.as_str())
+                    });
             assert!(
                 note.contains("[gpu] auto fallback"),
                 "note should mirror the existing fallback messages: {note}"
@@ -803,7 +805,7 @@ mod tests {
             auto_cost_fallback_note(
                 GpuMode::Auto,
                 ScoringPath::CreatureDirectory,
-                crate::cost::CostKind::Mse
+                crate::cost::CostKind::Mse.into()
             ),
             None
         );
@@ -818,7 +820,7 @@ mod tests {
             auto_cost_fallback_note(
                 GpuMode::Auto,
                 ScoringPath::CreatureDirectory,
-                crate::cost::CostKind::Rmse
+                crate::cost::CostKind::Rmse.into()
             ),
             None
         );
@@ -833,7 +835,7 @@ mod tests {
             auto_cost_fallback_note(
                 GpuMode::Auto,
                 ScoringPath::CreatureDirectory,
-                crate::cost::CostKind::Mae
+                crate::cost::CostKind::Mae.into()
             ),
             None
         );
@@ -850,7 +852,7 @@ mod tests {
                 auto_cost_fallback_note(
                     mode,
                     ScoringPath::CreatureDirectory,
-                    crate::cost::CostKind::Mape
+                    crate::cost::CostKind::Mape.into()
                 ),
                 None,
                 "explicit mode {mode:?} must not emit the auto fallback note"
@@ -868,7 +870,7 @@ mod tests {
             auto_cost_fallback_note(
                 GpuMode::Auto,
                 ScoringPath::SingleCreature,
-                crate::cost::CostKind::Mape
+                crate::cost::CostKind::Mape.into()
             ),
             None
         );
