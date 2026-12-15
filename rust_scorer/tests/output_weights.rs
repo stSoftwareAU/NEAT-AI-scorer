@@ -293,7 +293,7 @@ fn ensemble_refuses_output_weights() {
     );
 }
 
-/// Racing drives the CPU directory sweep through the halving dispatch.
+/// Racing drives the CPU directory sweep with the weights applied.
 #[test]
 fn race_stdio_honours_the_weights() {
     let f = fixture();

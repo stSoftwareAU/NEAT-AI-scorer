@@ -16,9 +16,6 @@ class CargoCleanup(unittest.TestCase):
             root = Path(temp)
             checkout = root / "checkout"
             checkout.mkdir()
-            (checkout / "tests/experiments").mkdir(parents=True)
-            (checkout / "tests/experiments/__init__.py").write_text("")
-            (checkout / "tests/experiments/test_fixture.py").write_text("import unittest\nclass Fixture(unittest.TestCase):\n    def test_fixture(self): pass\n")
             shutil.copy(REPO / "quality.sh", checkout / "quality.sh")
             for directory in ("scripts", "quality"):
                 if not (REPO / directory).exists():

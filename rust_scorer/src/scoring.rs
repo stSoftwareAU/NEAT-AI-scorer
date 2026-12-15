@@ -587,10 +587,6 @@ pub struct ScoreResult {
     /// Absent for an unweighted run.
     #[serde(rename = "outputWeights", skip_serializing_if = "Option::is_none")]
     pub output_weights: Option<&'static [f32]>,
-    /// Issue #588: perturbation-robustness summary (`--perturb-sigma`).
-    /// Present only in that mode, so every other run's JSON is unchanged.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub perturbation: Option<crate::perturb::PerturbationSummary>,
 }
 
 #[cfg(test)]

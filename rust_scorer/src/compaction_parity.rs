@@ -547,7 +547,6 @@ mod tests {
             gpu_dispatch_count: None,
             sample_rate: None,
             output_weights: None,
-            perturbation: None,
         }
     }
 
