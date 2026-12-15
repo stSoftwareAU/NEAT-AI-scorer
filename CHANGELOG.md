@@ -113,6 +113,14 @@ section to the released version with its date.
 
 ### Changed
 
+- **`neat-core` pin v0.39.0 → v0.44.1.** Acknowledges the breaking minors
+  0.40.0–0.44.0 in `neat-core.expected-version`. The only one that reaches
+  scorer is the retirement of the `MEAN` squash (0.43.0 refuses it at
+  `compile_creature`, 0.44.0 deletes `SquashType::Mean`); the tests that used
+  `MEAN` as their unhosted-aggregate example now pin core's refusal instead.
+  The README and AGENTS.md state that `MEAN` (and the earlier-retired `HYPOT` /
+  `HYPOTv2`) creatures are refused at compile time and not scored, rather than
+  falling back to the CPU. No production scoring code changed.
 - **`neat-core` v0.38.2 pin and `Default`-based export literals (NEAT-AI-core#964,
   phase 2).** The `neat-core` pin moves from v0.31.10 to v0.38.2, which derives
   `Default` on `NeuronExport` and `SynapseExport` (NEAT-AI-core#969); all 18
@@ -140,6 +148,13 @@ section to the released version with its date.
 
 ### Security
 
+- **`serde`, `serde_core`, `serde_derive` 1.0.229 → 1.0.230 (Issue #704).**
+  1.0.229 of all three was yanked from crates.io (`cargo audit` reported them
+  as yanked with no vulnerability). The lockfile now resolves 1.0.230, which is
+  not yanked and was published on 8 December 2026, past the 24-hour
+  quarantine. The change came from `cargo update -p serde --precise 1.0.230`;
+  no other package moved, and `rust_scorer/Cargo.toml`'s `serde = "1"`
+  requirement is unchanged.
 - **`pin-project-lite` 0.2.18 → 0.2.19 (Issue #698).** 0.2.18 was yanked from
   crates.io. The lockfile now resolves 0.2.19, which is not yanked and was
   published on 2 December 2026, well past the 24-hour quarantine. The change came

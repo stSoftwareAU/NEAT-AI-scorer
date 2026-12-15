@@ -341,12 +341,16 @@ fn unhostable_cohorts_are_refused_before_scoring() {
         Err(CohortRejection::UnsupportedCost("MAE"))
     ));
 
+    // `MEAN` is retired (neat-core 0.43.0 refuses it at `compile_creature`,
+    // 0.44.0 deletes the variant), so no cohort member can carry an
+    // unhostable aggregate any more: core refuses it before a plan is built.
     let mut mean = base.clone();
     mean.neurons[5].squash = "MEAN".to_string();
-    assert!(matches!(
-        plan_for(&[base.clone(), mean], CostKind::Mse),
-        Err(CohortRejection::UnsupportedSquash { .. })
-    ));
+    let export = neat_core::creature::parse_creature_json(&mean.to_json()).unwrap();
+    assert!(
+        neat_core::creature::compile_creature(&export).is_err(),
+        "core must refuse the retired MEAN squash"
+    );
 
     let recurrent = base
         .to_json()

@@ -301,4 +301,32 @@
 #     suite passes unchanged.
 #
 # Verified by cargo check/clippy/test against the v0.39.0 pin.
-0.39.0
+#
+# 0.39.0 -> 0.44.1: acknowledge the five breaking minors presented since
+# 0.39.0 (NEAT-AI-core RELEASING.md "Breaking-change log"):
+#   * 0.40.0 and 0.41.0 (Issue #964) make the public rewrite entry points
+#     refuse a frozen-topology break: new `FrozenTopology` variants on
+#     `CleanupError`, `GraftError`, `RemoveNeuronError`, `TracedConstantError`
+#     and the host-driven rewrite errors, `SimplifyError` / `TargetTransformError`
+#     become enums, and several lose `Eq`. Compaction / pruning surface only;
+#     scorer names none of those types and never rewrites a creature.
+#   * 0.42.0 removes the `cost_fx` module (`cost_fx_record`,
+#     `cost_fx_sum_batch_packed`, `CostFxShapeError`). scorer never named them;
+#     its cost selector dispatches through `accumulate_cost_sum`.
+#   * 0.43.0 (Issue #977) rejects the `MEAN` squash by name
+#     (`CreatureError::UnknownSquash`) and by code 37
+#     (`NetworkError::RetiredSquashCode`). This is the one that reaches scorer:
+#     four tests built a `MEAN` creature as their "unhosted aggregate" example
+#     (`gpu::forward_mse_batched::tests` x3, `gpu_preflight_tdd`,
+#     `if_tree_parity`, `cohort_parity`). A `MEAN` creature is now refused by
+#     core at `compile_creature`, so it can never reach a GPU or cohort path;
+#     those tests now pin that refusal, and the GPU unit tests use the first
+#     unassigned code (38) to keep exercising `GpuPrepareError::UnsupportedSquash`.
+#     No production scoring code changed.
+#   * 0.44.0 (Issue #978) deletes `SquashType::Mean` and the no-bias SIMD
+#     kernels. scorer names neither (`squash_is_hosted` classifies through
+#     `SquashType::is_aggregate`, which is still correct with three aggregates).
+#
+# Verified against the v0.44.1 pin (fedfe41) by a clean `cargo build
+# --workspace --all-targets` and the full scorer test suite.
+0.44.1

@@ -12,7 +12,6 @@
 use std::path::Path;
 
 use rust_scorer::fixture_json::{creature_envelope, neuron_json, synapse_json};
-use rust_scorer::gpu::forward_mse_batched::GpuPrepareError;
 use rust_scorer::multi_score::gpu_directory_compatible;
 
 /// Write a forward-only creature with `hidden` TANH hidden neurons fully
@@ -89,34 +88,37 @@ fn preflight_accepts_small_creature_set() {
     gpu_directory_compatible(tmp.path()).expect("a tiny creature set must be GPU-hostable");
 }
 
-/// Issue #289 (C-GOOD-ERR): an incompatible set now returns the typed
-/// [`GpuPrepareError`] directly instead of a stringly-typed `String`, so callers
-/// can `match` on the specific incompatibility.
+/// Issue #289 (C-GOOD-ERR): an incompatible set returns the typed
+/// [`GpuPrepareError`] directly instead of a stringly-typed `String`.
 ///
 /// Issue #305 widened shader coverage to every point-wise activation, so
-/// GAUSSIAN (once the canonical "unsupported" example here) is now hostable.
-/// The remaining unsupported squashes are the *aggregate* functions, which
-/// combine the individual weighted inputs rather than their sum — MEAN is used
-/// here, and still yields `UnsupportedSquash`.
+/// GAUSSIAN (once the canonical "unsupported" example here) is hostable. MEAN
+/// was the next example, but neat-core 0.43.0 refuses it by name at
+/// `compile_creature` (`CreatureError::UnknownSquash`) and 0.44.0 deletes the
+/// variant, so a MEAN creature can no longer reach the GPU boundary: the
+/// pre-flight defers to the scoring path (which reports the compile error)
+/// instead of answering `UnsupportedSquash`. The typed `UnsupportedSquash`
+/// rejection itself is pinned by the unit test
+/// `build_batched_network_data_rejects_unsupported_squash`.
 #[test]
-fn preflight_returns_typed_error_for_unsupported_squash() {
+fn preflight_defers_a_retired_squash_to_the_scoring_path() {
     let tmp = tempfile::tempdir().expect("create tempdir");
     let json = r#"{"input":1,"output":1,"forwardOnly":true,"semanticVersion":"4.0.0",
         "neurons":[{"type":"output","uuid":"output-0","bias":0.0,"squash":"MEAN"}],
         "synapses":[{"fromUUID":"input-0","toUUID":"output-0","weight":0.5}]}"#;
     std::fs::write(tmp.path().join("mean.json"), json).expect("write creature JSON");
 
-    let err = gpu_directory_compatible(tmp.path())
-        .expect_err("a MEAN aggregate squash is not GPU-hostable");
+    let creature = neat_core::creature::parse_creature_json(json).expect("MEAN still parses");
+    let err = neat_core::creature::compile_creature(&creature)
+        .err()
+        .expect("core refuses the retired MEAN squash at compile");
     assert!(
-        matches!(err, GpuPrepareError::UnsupportedSquash(_)),
-        "expected UnsupportedSquash, got {err:?}"
-    );
-    // Display still yields a human-readable cause for logging.
-    assert!(
-        err.to_string().contains("squash"),
+        err.to_string().contains("MEAN"),
         "unexpected message: {err}"
     );
+    // A compile failure is not a GPU-hostability question: the pre-flight
+    // answers Ok and the real scoring path reports the precise error.
+    gpu_directory_compatible(tmp.path()).expect("compile failures defer to the scoring path");
 }
 
 #[test]
