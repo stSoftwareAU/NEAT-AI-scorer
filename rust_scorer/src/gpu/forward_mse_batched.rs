@@ -100,8 +100,9 @@ const MAX_POINTWISE_SQUASH: u8 = 31;
 /// individual weighted inputs (min / max / synapse-type branch) rather than
 /// their sum, and the kernels now reduce them inline to match
 /// `neat_core::batch_scoring::neuron_activation_scalar`. The remaining
-/// aggregates HYPOT/HYPOTv2/MEAN (`35..=37`) are not yet hosted and still force
-/// a CPU fallback.
+/// codes `35..=37` (HYPOT/HYPOTv2/MEAN) are retired: neat-core refuses them when
+/// a network is built, and anything above `34` is not hosted and forces a CPU
+/// fallback.
 ///
 /// Derived from [`MAX_POINTWISE_SQUASH`] plus the three inline aggregate
 /// reductions (MINIMUM/MAXIMUM/IF) so the boundary stays self-documenting.
@@ -184,8 +185,8 @@ pub enum GpuPrepareError {
     /// One or more creatures use a squash function the shader does not
     /// implement. Since Issue #305 the shader inlines every point-wise
     /// activation (0..=31), and Issue #312 added the aggregate reductions
-    /// MINIMUM/MAXIMUM/IF (32..=34); this now fires only for the remaining
-    /// aggregates HYPOT/HYPOTv2/MEAN (35..=37).
+    /// MINIMUM/MAXIMUM/IF (32..=34); this now fires only for a code above 34
+    /// (35..=37 are retired and refused by neat-core before they get here).
     UnsupportedSquash(u8),
     /// A creature claims more than `MAX_NEURONS_ABSOLUTE` neurons — far
     /// beyond any real evolved creature, so it is rejected rather than sized
@@ -229,8 +230,8 @@ impl std::error::Error for GpuPrepareError {}
 fn squash_supported(t: u8) -> bool {
     // Every point-wise activation (0..=31) is inlined by the shader's
     // `activate()` (Issue #305); the aggregate squashes MINIMUM/MAXIMUM/IF
-    // (32..=34) are reduced inline (Issue #312). HYPOT/HYPOTv2/MEAN (35..=37)
-    // are still unhosted and force a CPU fallback.
+    // (32..=34) are reduced inline (Issue #312). Any higher code is unhosted and
+    // forces a CPU fallback (35..=37 are retired by neat-core).
     t <= MAX_SUPPORTED_SQUASH
 }
 
@@ -1253,6 +1254,10 @@ mod tests {
     use neat_core::creature::parse_creature_json;
     use neat_core::network::{NeuronData, SynapseData};
 
+    /// First squash code above the hosted range that neat-core still accepts:
+    /// 35..=37 are retired (HYPOT, HYPOTv2, MEAN) and refused at network build.
+    const FIRST_UNHOSTED_SQUASH: u8 = MAX_SUPPORTED_SQUASH + 4;
+
     /// Issue #625 (neat-core 0.12.0): `CompiledNetwork`'s fields are private,
     /// so a fixture is edited by rebuilding it from its parts through the one
     /// validated constructor, not by writing into a compiled value.
@@ -1325,16 +1330,18 @@ mod tests {
 
     #[test]
     fn build_batched_network_data_rejects_unsupported_squash() {
-        // Build a creature with a still-unhosted aggregate squash (MEAN = 37).
-        // MINIMUM/MAXIMUM/IF (32..=34) are hosted since Issue #312, so pick one
-        // of the remaining aggregates to exercise the rejection path.
+        // Build a creature with a squash code the shader does not host.
+        // MINIMUM/MAXIMUM/IF (32..=34) are hosted since Issue #312, and
+        // neat-core 0.43.0 refuses the retired codes 35..=37 when a network is
+        // built, so use the first unassigned code (38) to exercise the
+        // rejection path.
         let net = rebuilt_with(&synthetic_creature(1, 1, 1), |neurons, _| {
-            neurons[0].squash_type = 37; // MEAN — not yet hosted by the shader.
+            neurons[0].squash_type = FIRST_UNHOSTED_SQUASH;
         });
         let err =
             build_batched_network_data(&[net], 1, 1).expect_err("unsupported squash rejected");
         match err {
-            GpuPrepareError::UnsupportedSquash(t) => assert_eq!(t, 37),
+            GpuPrepareError::UnsupportedSquash(t) => assert_eq!(t, FIRST_UNHOSTED_SQUASH),
             other => panic!("expected UnsupportedSquash, got {other:?}"),
         }
     }
@@ -1373,13 +1380,13 @@ mod tests {
         }
     }
 
-    /// Issue #312: MEAN (37) is not yet hosted, so it stays unsupported and
-    /// forces a CPU fallback. HYPOT/HYPOTv2 (35/36) were retired and are now
-    /// rejected by core at load (neat-core 0.33.0), so only MEAN reaches this
-    /// boundary.
+    /// Issue #312: a squash code above the hosted range stays unsupported and
+    /// forces a CPU fallback. HYPOT/HYPOTv2/MEAN (35..=37) are retired and
+    /// refused by core when a network is built (neat-core 0.33.0, 0.43.0), so
+    /// they can no longer reach this boundary; the first unassigned code does.
     #[test]
     fn build_batched_network_data_rejects_remaining_aggregate_squashes() {
-        let t = 37u8;
+        let t = FIRST_UNHOSTED_SQUASH;
         let net = rebuilt_with(&synthetic_creature(1, 1, 1), |neurons, _| {
             neurons[0].squash_type = t;
         });
@@ -1401,7 +1408,8 @@ mod tests {
     fn build_batched_network_data_accepts_constant_neuron() {
         let net = rebuilt_with(&synthetic_creature(1, 1, 1), |neurons, _| {
             neurons[0].is_constant = true;
-            neurons[0].squash_type = 37; // MEAN — unhosted, but ignored for constants.
+            // Unhosted, but ignored for constants.
+            neurons[0].squash_type = FIRST_UNHOSTED_SQUASH;
         });
         let data = build_batched_network_data(&[net], 1, 1)
             .expect("a constant neuron is GPU-hostable since Issue #312");

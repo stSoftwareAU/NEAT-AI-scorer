@@ -9,6 +9,14 @@ lines of those three packages changed. `rust_scorer/Cargo.toml` is unchanged:
 `serde = "1"` already allows 1.0.230. A `### Security` entry in `CHANGELOG.md`
 records the bump. Closes #704.
 
+The branch also carries the family-sync move of the `neat-core` pin from
+`v0.39.0` to `v0.44.1` (and the matching `rust_scorer` 1.1.121 → 1.1.122
+version bump). That pin move crossed five breaking `neat-core` minors, which
+failed CI (the neat-core breaking-bump gate and the bats gate test), so this
+PR also acknowledges them: `neat-core.expected-version` is now `0.44.1`, and
+`neat-core` 0.43.0's refusal of the retired `MEAN` squash is handled in four
+tests (see Test Plan).
+
 ## Spec
 
 ### Intent and Rationale
@@ -67,20 +75,40 @@ flowchart LR
 
 ## Test Plan
 
-- No test was added or edited. The lockfile is the change, and the existing
-  workspace build and tests exercise every serde derive and serde_json path
-  against 1.0.230.
-- `cargo build --workspace --locked` and `cargo test --workspace --locked`
-  passed with 0 failed.
-- `./quality.sh < /dev/null` passed on commit `62fa62d`, ending
-  `✅ All quality checks passed!`. The gate runs fmt, clippy, the tests, the
-  docs, cargo-deny and the release build.
+- `cargo test --workspace --no-fail-fast` against `neat-core` v0.44.1 passed
+  with 0 failed. Before the test edits below it had 3 unit failures and 3
+  integration-test failures, all from `MEAN` being refused by core.
+- `neat-core` 0.43.0 refuses the `MEAN` squash (by name at `compile_creature`,
+  by code 37 at network build) and 0.44.0 deletes `SquashType::Mean`. Six tests
+  used `MEAN` as their "unhosted aggregate" example. Per CODING-STANDARDS TDD
+  rule 3:
+  - **Obsolete base behaviour:** a `MEAN` creature compiled and was then
+    rejected by the GPU pre-flight (`UnsupportedSquash`) or the cohort planner.
+  - **Remaining behaviour:** core refuses `MEAN` at `compile_creature`, so it
+    never reaches either path; the GPU pre-flight treats a compile failure as
+    "not a hostability question" and defers to the scoring path. The typed
+    `GpuPrepareError::UnsupportedSquash` rejection is unchanged for any code
+    above 34.
+  - **Covering tests:**
+    - `rust_scorer/src/gpu/forward_mse_batched.rs::tests::build_batched_network_data_rejects_unsupported_squash`,
+      `::build_batched_network_data_rejects_remaining_aggregate_squashes` and
+      `::build_batched_network_data_accepts_constant_neuron` now use code 38
+      (the first unassigned code) instead of 37.
+    - `rust_scorer/tests/gpu_preflight_tdd.rs::preflight_defers_a_retired_squash_to_the_scoring_path`
+      replaces `preflight_returns_typed_error_for_unsupported_squash`.
+    - `rust_scorer/tests/if_tree_parity.rs::retired_aggregate_is_refused_at_compile_not_scored`
+      replaces `unsupported_aggregate_fails_closed_to_cpu`.
+    - `rust_scorer/tests/cohort_parity.rs::unhostable_cohorts_are_refused_before_scoring`
+      now asserts core refuses the `MEAN` member instead of the cohort planner.
+- `./scripts/check-neat-core-version.sh` passes against the `0.44.1` baseline,
+  and `bats tests/scripts` reports 0 failures.
+- `cargo fmt --check` passes. The serde bump itself still adds no tests: the
+  lockfile is the change.
 
 Not done or not checked:
 
 - `cargo audit` is not installed in this container, so it was not run here.
   The sparse-index scan above stands in for its yanked check, and CI's
   `cargo audit` job runs on the PR.
-- No other risk remains.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

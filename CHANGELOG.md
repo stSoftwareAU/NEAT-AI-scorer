@@ -113,6 +113,12 @@ section to the released version with its date.
 
 ### Changed
 
+- **`neat-core` pin v0.39.0 → v0.44.1.** Acknowledges the breaking minors
+  0.40.0–0.44.0 in `neat-core.expected-version`. The only one that reaches
+  scorer is the retirement of the `MEAN` squash (0.43.0 refuses it at
+  `compile_creature`, 0.44.0 deletes `SquashType::Mean`); the tests that used
+  `MEAN` as their unhosted-aggregate example now pin core's refusal instead.
+  No production scoring code changed.
 - **`neat-core` v0.38.2 pin and `Default`-based export literals (NEAT-AI-core#964,
   phase 2).** The `neat-core` pin moves from v0.31.10 to v0.38.2, which derives
   `Default` on `NeuronExport` and `SynapseExport` (NEAT-AI-core#969); all 18

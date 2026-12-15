@@ -247,24 +247,27 @@ fn if_tree_directory_is_reported_gpu_compatible() {
         .expect("IF trees must be GPU-hostable — they are reduced inline by both kernels");
 }
 
-/// An unsupported aggregate (`MEAN`, discriminant 37) still fails pre-flight so
-/// the run falls **closed** to the CPU pipeline rather than silently scoring the
-/// neuron as a point-wise squash.
+/// A retired aggregate (`MEAN`) is refused by neat-core at compile (0.43.0,
+/// `CreatureError::UnknownSquash`; the variant is deleted in 0.44.0), so it can
+/// never be scored as a point-wise squash on either backend. The GPU
+/// pre-flight treats the compile failure as "not a hostability question" and
+/// defers to the scoring path, which reports it.
 #[test]
-fn unsupported_aggregate_fails_closed_to_cpu() {
+fn retired_aggregate_is_refused_at_compile_not_scored() {
+    let mean = tree_creature_json(&TreeSpec::new(NUM_INPUTS, 1, 3)).replace("\"IF\"", "\"MEAN\"");
+    let creature = neat_core::creature::parse_creature_json(&mean).expect("MEAN still parses");
+    let err = neat_core::creature::compile_creature(&creature)
+        .err()
+        .expect("core refuses the retired MEAN squash at compile");
+    assert!(
+        err.to_string().contains("MEAN"),
+        "expected an UnknownSquash refusal naming MEAN, got {err}"
+    );
+
     let root = temp_root("if_tree_unsupported");
     let (creatures_dir, _data_dir) = write_candidate_fixture(&root, 2, 1, 16);
-    // A creature whose root aggregate is not hosted by either kernel.
-    let mean = tree_creature_json(&TreeSpec::new(NUM_INPUTS, 1, 3)).replace("\"IF\"", "\"MEAN\"");
     std::fs::write(creatures_dir.join("mean.json"), mean).expect("write mean creature");
-
-    let err = gpu_directory_compatible(&creatures_dir)
-        .expect_err("an unhosted aggregate must refuse the GPU path");
-    let msg = format!("{err:?}");
-    assert!(
-        msg.contains("UnsupportedSquash"),
-        "expected an UnsupportedSquash refusal, got {msg}"
-    );
+    gpu_directory_compatible(&creatures_dir).expect("compile failures defer to the scoring path");
 }
 
 /// With no GPU in play (`GpuBackendLabel::CpuFallback`) the directory path still
