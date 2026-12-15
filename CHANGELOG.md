@@ -140,6 +140,13 @@ section to the released version with its date.
 
 ### Security
 
+- **`serde`, `serde_core`, `serde_derive` 1.0.229 → 1.0.230 (Issue #704).**
+  1.0.229 of all three was yanked from crates.io (`cargo audit` reported them
+  as yanked with no vulnerability). The lockfile now resolves 1.0.230, which is
+  not yanked and was published on 8 December 2026, past the 24-hour
+  quarantine. The change came from `cargo update -p serde --precise 1.0.230`;
+  no other package moved, and `rust_scorer/Cargo.toml`'s `serde = "1"`
+  requirement is unchanged.
 - **`pin-project-lite` 0.2.18 → 0.2.19 (Issue #698).** 0.2.18 was yanked from
   crates.io. The lockfile now resolves 0.2.19, which is not yanked and was
   published on 2 December 2026, well past the 24-hour quarantine. The change came
