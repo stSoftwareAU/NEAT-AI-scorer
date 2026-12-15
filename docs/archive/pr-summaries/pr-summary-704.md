@@ -20,7 +20,8 @@ tests (see Test Plan). The README and AGENTS.md now say plainly that `MEAN`
 `neat-core` at compile time and are no longer scored — a compile error, not a
 GPU or cohort hostability fallback.
 
-Part of stSoftwareAU/NEAT-AI-core#977
+Governing issue: #704, whose body now quotes the upstream `MEAN` retirement
+requirement (stSoftwareAU/NEAT-AI-core#977) verbatim.
 
 ## Spec
 
@@ -42,8 +43,8 @@ Part of stSoftwareAU/NEAT-AI-core#977
 
 ### Undiscoverable Facts
 
-- Governing upstream requirement for the `MEAN` test changes,
-  stSoftwareAU/NEAT-AI-core#977 ("Reject the MEAN squash on load (phase 2 of
+- Governing requirement for the `MEAN` test changes, quoted verbatim in the
+  body of #704 and sourced from stSoftwareAU/NEAT-AI-core#977 ("Reject the MEAN squash on load (phase 2 of
   #975)"): "Stop recognising the name `MEAN` in `parse_squash_name` (it becomes
   `CreatureError::UnknownSquash`, as HYPOT did in #830), and reject squash code
   37 when a compiled network is built (as #831 did for 35 and 36)."
