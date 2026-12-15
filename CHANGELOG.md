@@ -113,6 +113,21 @@ section to the released version with its date.
   exercises MEAN (37) only because core rejects retired HYPOT codes 35/36 at
   load.
 
+### Removed
+
+- **Perturbation-robustness mode (Issue #588).** `--perturb-sigma`,
+  `--perturb-seeds`, `--perturb-seed-base`, `rust_scorer/src/perturb.rs` and the
+  optional `perturbation` block on results are gone. The issue was closed as not
+  planned: the σ calibration and fleet-accepts measurement it needed never ran,
+  and nothing calls the flag. The directory CPU sweep goes back to its single
+  ragged worker split.
+- **Cached-halving experiment (Issue #680).** The `halving_bench` binary, the
+  `halving` / `halving_experiment` modules, the `scripts/bench-halving.py`
+  driver and its Python tests, `docs/experiments/halving.md` and its
+  `docs/evidence/issue-680-*` observations are gone. Its recorded verdict was
+  inconclusive on synthetic data only, it never touched the scorer path, and
+  nothing runs it; `quality.sh` no longer runs the experiment-driver tests.
+
 ### Security
 
 - **`pin-project-lite` 0.2.18 → 0.2.19 (Issue #698).** 0.2.18 was yanked from
