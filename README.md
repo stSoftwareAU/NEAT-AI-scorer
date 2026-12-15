@@ -140,7 +140,7 @@ Configuration (ignore list, skip paths, check-filenames / check-hidden flags) is
 
 This section is the single documented home for the workspace's binary list; `rust_scorer/Cargo.toml` owns it and `CONTRIBUTING.md` / `AGENTS.md` cite it rather than keeping their own copies (Issue #509). `scripts/check-binary-list-docs.sh` (invoked from `quality.sh`, covered by `tests/scripts/binary_list_docs.bats`) fails the gate when a manifest binary is missing here, or when either of those documents restates the list.
 
-Binaries: `rust_scorer`, `float_scan_bench`, `cost_scan_bench`, `gpu_pipeline_alloc_bench`, `if_tree_batch_bench`, `halving_bench`, `cohort_bench`, `compaction_bench` (see `rust_scorer/Cargo.toml`). `cost_scan_bench` (Issue #124) sweeps every supported [`CostKind`](rust_scorer/src/cost.rs) through the forward-only fused path against a single creature and a `.bin` corpus, emitting a JSON summary for per-cost CPU baseline comparison. `gpu_pipeline_alloc_bench` (Issue #202) counts heap allocations during a multi-chunk pipelined (`inflight_chunks == 2`) GPU directory run; it skips cleanly on CPU-only hosts. `if_tree_batch_bench` (Issue #574) scores a batch of `IF` decision-tree candidates against one generated corpus and reports candidates/second and records/second — see [Tree-heavy candidate batching bench](#tree-heavy-candidate-batching-bench-issue-574). `halving_bench` is the native worker for the [opt-in cached-halving experiment](docs/experiments/halving.md) (Issue #680); its Python driver freezes inputs and reports paired comparisons without changing scorer defaults. `cohort_bench` (Issue #683) scores graft, weight-change and removal cohorts of a production-scale synthetic creature in directory mode and cohort mode — see [Cohort scoring bench](#cohort-scoring-bench-issue-683). `compaction_bench` (Issue #690) scores a synthetic creature set and its `neat_core::compact_creature` candidates in directory mode and compares the pairs — see [Compaction compatibility](#compaction-compatibility-issue-690).
+Binaries: `rust_scorer`, `float_scan_bench`, `cost_scan_bench`, `gpu_pipeline_alloc_bench`, `if_tree_batch_bench`, `cohort_bench`, `compaction_bench` (see `rust_scorer/Cargo.toml`). `cost_scan_bench` (Issue #124) sweeps every supported [`CostKind`](rust_scorer/src/cost.rs) through the forward-only fused path against a single creature and a `.bin` corpus, emitting a JSON summary for per-cost CPU baseline comparison. `gpu_pipeline_alloc_bench` (Issue #202) counts heap allocations during a multi-chunk pipelined (`inflight_chunks == 2`) GPU directory run; it skips cleanly on CPU-only hosts. `if_tree_batch_bench` (Issue #574) scores a batch of `IF` decision-tree candidates against one generated corpus and reports candidates/second and records/second — see [Tree-heavy candidate batching bench](#tree-heavy-candidate-batching-bench-issue-574). `cohort_bench` (Issue #683) scores graft, weight-change and removal cohorts of a production-scale synthetic creature in directory mode and cohort mode — see [Cohort scoring bench](#cohort-scoring-bench-issue-683). `compaction_bench` (Issue #690) scores a synthetic creature set and its `neat_core::compact_creature` candidates in directory mode and compares the pairs — see [Compaction compatibility](#compaction-compatibility-issue-690).
 
 ## CLI
 
@@ -794,54 +794,6 @@ the incumbent's partial sums). The public interleaved kernel seeds every lane
 with one scalar bias, so continuing a per-lane partial sum would need a second
 FMA chain whose rounding is not guaranteed to match; the measured win below did
 not need it.
-
-### Perturbation robustness (Issue #588)
-
-Fleet wins are ≈ 6e-05. At that scale "scores higher" and "is better" are
-different claims: a win on a knife-edge optimum that a 1e-3 jostle of the
-weights would lose is not the asset a win that survives it is. Evolution
-Strategies (Salimans et al. 2017) optimise the smoothed objective
-`E[f(θ + σε)]`; `--perturb-sigma` measures it:
-
-```bash
-rust_scorer --perturb-sigma 1e-3 [--perturb-seeds 8] [--perturb-seed-base 0] <creature.json|creatures_dir> <data_dir>
-```
-
-- The **unperturbed result is unchanged** — computed on exactly the path it
-  takes without the flag (GPU routing included) — so nothing downstream breaks.
-- Each creature's entry gains a `perturbation` block: `sigma`, `seeds`,
-  `seedBase`, `target` (`"synapseWeights"`), `meanError`, `stdError`,
-  `meanScore`, `stdScore`, the per-seed `errors` and `scores`, and the weight
-  distribution for σ calibration (`weightRms`, `weightMedianAbs`). The standard
-  deviations are sample (`n − 1`) estimates.
-- **Common random numbers.** Copy `k`'s noise on a synapse is a pure function
-  of `(seedBase + k, from UUID, to UUID, role)`, so every creature in a run is
-  perturbed with the same seeds and a synapse two creatures share gets the same
-  noise however their synapses are ordered — comparisons are paired.
-- Only synapse weights are perturbed; biases are left alone.
-- The `n × creatures` copies are scored in **one extra CPU sweep** over
-  in-memory creatures, so the mode costs `n + 1` scorings. That sweep gives
-  every copy the same worker count (no ragged remainder), so copies with
-  identical weights fold the same record partition and score bit-identically
-  on any host. Pay it at the authoritative step on a handful of survivors,
-  never during screening.
-- Rejected — before any GPU adapter is selected — with `--race-stdio`,
-  `--cohort`, `--ensemble` and `--gpu on`.
-
-Consumers gate on whatever they like, for example: accept only if the candidate
-wins on both the point score and `meanScore`, or rank by `meanScore` and break
-ties on the point score.
-
-**Calibrating σ.** Choose σ from the weight distribution, not a round number:
-the reported `weightRms` / `weightMedianAbs` are the scale, and `stdError`
-grows linearly in σ for small σ, so a short sweep finds the σ at which
-`stdError` is comparable to the wins being judged. On the production-scale
-synthetic fixture (`LayeredShape::production_scale`, RMS weight 0.299, median
-|w| 0.248, 4 000 records, 8 seeds), `stdError` was 6.0e-04, 6.0e-03 and 5.9e-02
-at σ = 1e-4, 1e-3 and 1e-2. That fixture is a random network, so its numbers
-only illustrate the method; the calibration against the production weight
-distribution and the measurement of how many recent fleet accepts survive
-perturbation need the private creatures and are tracked on Issue #588.
 
 ### Ensemble mode (Issue #589)
 
