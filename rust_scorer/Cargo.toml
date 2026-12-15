@@ -65,11 +65,6 @@ path = "src/bin/cohort_bench.rs"
 name = "compaction_bench"
 path = "src/bin/compaction_bench.rs"
 
-# Opt-in cached-halving experiment; separate from the ordinary scorer CLI.
-[[bin]]
-name = "halving_bench"
-path = "src/bin/halving_bench.rs"
-
 # Criterion bench harness — see `benches/scoring.rs` and
 # `docs/performance-baseline.md`. Not wired into `quality.sh` (Criterion runs
 # are slow and non-deterministic enough to be unsuitable as a merge gate);
