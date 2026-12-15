@@ -111,6 +111,18 @@ section to the released version with its date.
   the exact call shape is in the README. Coverage:
   `tests/scripts/push_step_hardening.bats`, `tests/scripts/bot_push_token.bats`.
 
+### Changed
+
+- **`neat-core` v0.38.2 pin and `Default`-based export literals (NEAT-AI-core#964,
+  phase 2).** The `neat-core` pin moves from v0.31.10 to v0.38.2, which derives
+  `Default` on `NeuronExport` and `SynapseExport` (NEAT-AI-core#969); all 18
+  scorer struct literals (including doctest examples) now end with
+  `..Default::default()` so they keep compiling when the `frozen` field lands.
+  `neat-core.expected-version` acknowledges the 0.32.0–0.38.0 breaking minors
+  (none removes a scorer-called API). The GPU unsupported-squash test now
+  exercises MEAN (37) only because core rejects retired HYPOT codes 35/36 at
+  load.
+
 ### Security
 
 - **`pin-project-lite` 0.2.18 → 0.2.19 (Issue #698).** 0.2.18 was yanked from

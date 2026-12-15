@@ -289,12 +289,14 @@ pub fn targets_from_dir(creatures_dir: &Path) -> Result<Vec<PerturbTarget>, Stri
 mod tests {
     use super::*;
 
+    #[allow(clippy::needless_update)]
     fn syn(from: &str, to: &str, ty: Option<&str>) -> SynapseExport {
         SynapseExport {
             from_uuid: from.to_string(),
             to_uuid: to.to_string(),
             weight: 0.5,
             synapse_type: ty.map(str::to_string),
+            ..Default::default()
         }
     }
 

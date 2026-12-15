@@ -146,6 +146,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::needless_update)]
     fn creature_guard_reads_the_top_level_counts_not_the_neuron_list() {
         // `neurons` lists only non-input neurons: an export with a full output
         // neuron list but `input: 0` must still be rejected, because the
@@ -161,6 +162,7 @@ mod tests {
                 uuid: "output-0".to_string(),
                 bias: 0.0,
                 squash: Some("IDENTITY".to_string()),
+                ..Default::default()
             }],
             synapses: vec![],
             semantic_version: None,
