@@ -2490,7 +2490,7 @@ and peak live bytes of the last run. Output is one JSON object per line.
 The "before" end-to-end figures come from copying `rust_scorer/src/bin/ensemble_bench/`
 and its `[[bin]]` stanza into a worktree of the base commit, so the bench uses
 only APIs that exist there. Timings are indicative and never a CI gate. Results
-are recorded in [`docs/performance-baseline.md`](docs/performance-baseline.md).
+are recorded in [`docs/performance-baseline.md`](docs/performance-baseline.md#ensemble-accumulation-scratch-reuse--18-december-2026-issue-707).
 
 ### Knob sweep harness (Issue #545)
 
