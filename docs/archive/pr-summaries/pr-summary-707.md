@@ -141,6 +141,6 @@ flowchart LR
 - Red/green: `add_record` was temporarily reverted to the per-record `vec!` while the field was kept live. The allocation test then failed with `records=16: reused-scratch add_record allocated 16 times` (left 16, right 0). It passed with the change restored. The two parity tests are expected green on base: they guard bit-identity, not the allocation.
 - Added the `ensemble_score_from_creature_dir` group to `rust_scorer/benches/scoring.rs`. It is not run by CI, consistent with the other Criterion groups.
 - No existing test was edited. `rust_scorer/tests/ensemble_mode.rs` and the `ensemble::tests` unit tests pass unchanged.
-- `./quality.sh < /dev/null` passed on the head with all changes except this summary file. It is re-run after this summary is committed; the result is in the final run report.
+- `./quality.sh < /dev/null` passed on the final head (all checks, including the full `cargo test` suite, clippy, rustdoc and the docs gates).
 
 Deno regression avoided: not applicable (Rust-only repository).
