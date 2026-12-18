@@ -1785,6 +1785,102 @@ candidate in this run is strictly smaller and keeps its error to within 1e-8 rel
   `maxRelErrorDelta` 1.185e-4. Aggressive pruning moves error by design, so it is
   reported, not held to the Safe bar.
 
+## Ensemble accumulation scratch reuse — 18 December 2026 (Issue #707)
+
+**What changed.** `EnsembleStats::add_record` ([`rust_scorer/src/ensemble.rs`](../rust_scorer/src/ensemble.rs)) used to build a fresh `m`-element `Vec<f64>` of member outputs for every record. It now reuses one scratch row owned by the `EnsembleStats`, and each Rayon partition of the fold in `score_from_creature_dir_ensemble` owns one `EnsembleStats`, so a partition allocates the row once. The arithmetic and the merge order are unchanged, so the output is bit-identical. The differential tests in `rust_scorer/src/ensemble/scratch_differential.rs` compare the reused accumulator against the verbatim pre-change accumulator in [`legacy.rs`](../rust_scorer/src/bin/ensemble_bench/legacy.rs).
+
+**Host and toolchain.** Apple silicon guest running Linux 6.18.15 (aarch64), 9 CPUs visible (8 Rayon threads, `available_parallelism` 8), 15 GiB RAM. `rustc 1.99.1 (58cf8f9c3 2026-10-13)`, release profile (`lto = "fat"`, `codegen-units = 1`, `target-cpu=native`). The host was shared with other jobs running in parallel, so timings are indicative only and are never a gate.
+
+**Commands.**
+
+```bash
+cargo build --release -p rust_scorer --bin ensemble_bench
+./target/release/ensemble_bench --mode accumulation --repeats 7
+./target/release/ensemble_bench --mode end-to-end --repeats 7
+```
+
+**Accumulation.** This table isolates the fold. Member outputs are precomputed, so activation is excluded. The legacy and reused accumulators alternate within one binary, 7 repeats, 8 partitions. Allocations and peak live bytes come from the bench's counting allocator for one fold, so they are deterministic. Legacy allocations are `records + 28`; reused allocations stay at 37–38 whatever the record count. Peak live bytes rise by the scratch rows only (≤ 2.5 KB at 32 members). The speed-up is 1.3×–1.8× at 1 000 records and 3.7×–124× from 100 000 records up: the per-record `malloc`/`free` across 8 threads dominated the legacy fold. Each timing cell gives the median, the distribution-free 95 % interval of the median (`bench_support::median_ci95`), min–max and standard deviation. With 7 repeats the distribution-free interval of the median is the full min–max range, so those two columns coincide; the re-check below uses 15 repeats, where the interval is narrower.
+
+| Members | Records | Legacy median ms (95 % CI; min–max; sd) | Reused median ms (95 % CI; min–max; sd) | Speed-up | Legacy allocs | Reused allocs | Peak live bytes legacy / reused |
+|---:|---:|---|---|---:|---:|---:|---|
+| 1 | 1,000 | 0.274 (0.157–0.340; 0.157–0.340; 0.065) | 0.208 (0.078–0.264; 0.078–0.264; 0.071) | 1.32× | 1,028 | 37 | 1,016 / 1,248 |
+| 1 | 10,000 | 1.453 (0.789–1.749; 0.789–1.749; 0.296) | 0.145 (0.059–0.198; 0.059–0.198; 0.059) | 10.00× | 10,028 | 37 | 1,008 / 1,248 |
+| 1 | 100,000 | 15.339 (14.450–19.232; 14.450–19.232; 1.893) | 0.229 (0.194–0.338; 0.194–0.338; 0.057) | 67.01× | 100,028 | 37 | 1,024 / 1,248 |
+| 1 | 1,000,000 | 190.414 (148.805–201.075; 148.805–201.075; 18.119) | 1.533 (1.082–1.619; 1.082–1.619; 0.249) | 124.24× | 1,000,028 | 37 | 1,024 / 1,248 |
+| 4 | 1,000 | 0.145 (0.075–0.188; 0.075–0.188; 0.037) | 0.090 (0.009–0.120; 0.009–0.120; 0.045) | 1.61× | 1,028 | 37 | 2,280 / 2,760 |
+| 4 | 10,000 | 1.424 (0.962–1.585; 0.962–1.585; 0.223) | 0.113 (0.062–0.144; 0.062–0.144; 0.033) | 12.57× | 10,028 | 37 | 2,304 / 2,760 |
+| 4 | 100,000 | 15.509 (14.757–18.984; 14.757–18.984; 1.542) | 0.288 (0.263–0.441; 0.263–0.441; 0.083) | 53.86× | 100,028 | 37 | 2,336 / 2,760 |
+| 4 | 1,000,000 | 175.384 (165.236–208.234; 165.236–208.234; 15.762) | 3.218 (2.209–3.588; 2.209–3.588; 0.541) | 54.50× | 1,000,028 | 37 | 2,368 / 2,760 |
+| 8 | 1,000 | 0.215 (0.134–7.081; 0.134–7.081; 2.604) | 0.138 (0.014–6.891; 0.014–6.891; 2.745) | 1.56× | 1,028 | 38 | 6,024 / 6,792 |
+| 8 | 10,000 | 2.663 (1.334–3.552; 1.334–3.552; 0.694) | 0.154 (0.096–0.168; 0.096–0.168; 0.028) | 17.24× | 10,028 | 37 | 6,024 / 6,792 |
+| 8 | 100,000 | 18.550 (13.712–23.451; 13.712–23.451; 3.226) | 0.758 (0.487–0.802; 0.487–0.802; 0.126) | 24.46× | 100,028 | 37 | 6,024 / 6,792 |
+| 8 | 1,000,000 | 214.796 (198.187–226.572; 198.187–226.572; 9.445) | 6.245 (4.331–6.901; 4.331–6.901; 0.911) | 34.39× | 1,000,028 | 37 | 6,024 / 6,792 |
+| 16 | 1,000 | 0.289 (0.224–0.397; 0.224–0.397; 0.065) | 0.178 (0.118–0.278; 0.118–0.278; 0.063) | 1.63× | 1,028 | 37 | 20,424 / 21,768 |
+| 16 | 10,000 | 2.205 (1.367–2.427; 1.367–2.427; 0.385) | 0.304 (0.215–0.325; 0.215–0.325; 0.038) | 7.25× | 10,028 | 37 | 20,424 / 21,768 |
+| 16 | 100,000 | 22.878 (18.261–24.034; 18.261–24.034; 2.146) | 1.818 (1.177–2.477; 1.177–2.477; 0.488) | 12.58× | 100,028 | 37 | 20,424 / 21,768 |
+| 16 | 1,000,000 | 233.310 (204.990–252.904; 204.990–252.904; 15.986) | 12.345 (11.168–15.940; 11.168–15.940; 1.759) | 18.90× | 1,000,028 | 37 | 20,424 / 21,768 |
+| 32 | 1,000 | 0.284 (0.253–0.332; 0.253–0.332; 0.030) | 0.160 (0.082–0.241; 0.082–0.241; 0.059) | 1.78× | 1,028 | 37 | 76,872 / 79,368 |
+| 32 | 10,000 | 2.700 (1.950–2.820; 1.950–2.820; 0.340) | 0.672 (0.565–0.971; 0.565–0.971; 0.133) | 4.02× | 10,028 | 38 | 76,872 / 79,368 |
+| 32 | 100,000 | 20.707 (18.344–22.242; 18.344–22.242; 1.626) | 5.606 (3.576–5.839; 3.576–5.839; 0.903) | 3.69× | 100,028 | 37 | 76,872 / 79,368 |
+| 32 | 1,000,000 | 234.145 (185.164–237.885; 185.164–237.885; 19.075) | 32.734 (31.426–36.567; 31.426–36.567; 2.002) | 7.15× | 1,000,028 | 37 | 76,872 / 79,368 |
+| 4 | 10,000,000 | 1719.995 (1586.108–1998.057; 1586.108–1998.057; 141.522) | 29.153 (21.115–41.384; 21.115–41.384; 6.779) | 59.00× | 10,000,028 | 37 | 2,368 / 2,760 |
+
+**End-to-end, first run.** This table times `score_from_creature_dir_ensemble` over `m` copies of `LayeredShape::small` (12 inputs, 2 outputs) and a multi-file corpus, activation included. The "before" and "after" builds ran one after the other, and the `ensemble_error` bit pattern matches in every row. Process peak RSS (`VmHWM`) for the whole sweep was 131 148 kB before and 131 896 kB after. Allocations per run drop by roughly the record count. The small-ensemble runs gain most: 2.0× at 4 members × 10 000 000 records, and 1.9×–5.3× at 1–8 members from 100 000 records. The m = 32 rows at 1 000 and 10 000 records read 0.55× and 0.67× in this first run. Each timing cell gives the median, the distribution-free 95 % interval of the median (`bench_support::median_ci95`), min–max and standard deviation.
+
+| Members | Records | Before median ms (95 % CI; min–max; sd) | After median ms (95 % CI; min–max; sd) | Before / after | Allocs before / after | Peak live bytes before / after | `ensemble_error` bits equal |
+|---:|---:|---|---|---:|---|---|:-:|
+| 1 | 1,000 | 0.69 (0.600–5.200; 0.60–5.20; 1.71) | 0.58 (0.481–0.622; 0.48–0.62; 0.05) | 1.19× | 1,830 / 839 | 4,322,180 / 4,313,548 | yes |
+| 1 | 10,000 | 2.14 (1.655–2.713; 1.66–2.71; 0.38) | 1.06 (0.896–1.879; 0.90–1.88; 0.34) | 2.02× | 10,742 / 751 | 4,960,196 / 4,960,204 | yes |
+| 1 | 100,000 | 18.37 (15.935–21.341; 15.93–21.34; 2.10) | 3.45 (3.219–4.660; 3.22–4.66; 0.57) | 5.32× | 101,104 / 1,129 | 6,956,780 / 6,945,268 | yes |
+| 1 | 1,000,000 | 189.08 (180.139–217.701; 180.14–217.70; 12.49) | 43.04 (31.151–53.960; 31.15–53.96; 7.53) | 4.39× | 1,005,450 / 5,666 | 6,956,876 / 6,956,788 | yes |
+| 4 | 1,000 | 0.69 (0.625–0.887; 0.62–0.89; 0.09) | 0.63 (0.568–0.707; 0.57–0.71; 0.06) | 1.10× | 3,318 / 2,327 | 4,488,484 / 4,488,516 | yes |
+| 4 | 10,000 | 3.84 (3.359–6.172; 3.36–6.17; 0.98) | 1.58 (1.336–1.810; 1.34–1.81; 0.17) | 2.43× | 12,230 / 2,239 | 5,568,484 / 5,568,516 | yes |
+| 4 | 100,000 | 31.53 (26.542–33.297; 26.54–33.30; 2.55) | 10.50 (9.781–16.760; 9.78–16.76; 2.77) | 3.00× | 102,862 / 2,887 | 8,871,612 / 8,876,892 | yes |
+| 4 | 1,000,000 | 308.79 (285.192–327.701; 285.19–327.70; 15.65) | 114.26 (110.210–127.244; 110.21–127.24; 5.86) | 2.70× | 1,008,439 / 8,656 | 8,886,524 / 8,886,044 | yes |
+| 8 | 1,000 | 1.05 (0.937–1.169; 0.94–1.17; 0.07) | 1.15 (1.010–2.136; 1.01–2.14; 0.39) | 0.91× | 5,303 / 4,312 | 4,723,971 / 4,724,035 | yes |
+| 8 | 10,000 | 5.29 (4.558–5.561; 4.56–5.56; 0.32) | 3.35 (2.695–11.040; 2.70–11.04; 2.93) | 1.58× | 14,303 / 4,312 | 6,379,971 / 6,380,035 | yes |
+| 8 | 100,000 | 40.04 (37.113–60.491; 37.11–60.49; 8.62) | 20.60 (19.609–27.398; 19.61–27.40; 2.75) | 1.94× | 104,823 / 4,848 | 11,447,963 / 11,439,387 | yes |
+| 8 | 1,000,000 | 547.72 (357.976–694.383; 357.98–694.38; 109.14) | 226.99 (218.049–238.267; 218.05–238.27; 6.43) | 2.41× | 1,009,144 / 9,361 | 11,453,723 / 11,453,787 | yes |
+| 16 | 1,000 | 1.38 (1.374–1.477; 1.37–1.48; 0.04) | 1.67 (1.486–2.426; 1.49–2.43; 0.34) | 0.83× | 9,539 / 8,548 | 5,196,940 / 5,197,068 | yes |
+| 16 | 10,000 | 5.59 (5.315–5.740; 5.32–5.74; 0.16) | 4.92 (4.210–7.431; 4.21–7.43; 1.11) | 1.14× | 18,539 / 8,548 | 8,004,940 / 8,005,068 | yes |
+| 16 | 100,000 | 50.51 (49.586–51.846; 49.59–51.85; 0.88) | 41.17 (38.560–42.985; 38.56–42.98; 1.78) | 1.23× | 109,525 / 9,550 | 16,592,356 / 16,592,484 | yes |
+| 16 | 1,000,000 | 430.07 (393.282–574.251; 393.28–574.25; 68.28) | 380.63 (362.525–475.690; 362.53–475.69; 37.52) | 1.13× | 1,017,518 / 17,735 | 16,592,356 / 16,592,484 | yes |
+| 32 | 1,000 | 2.37 (2.249–2.801; 2.25–2.80; 0.21) | 4.33 (2.881–8.389; 2.88–8.39; 1.85) | 0.55× | 18,007 / 17,016 | 6,149,005 / 6,149,261 | yes |
+| 32 | 10,000 | 7.50 (7.300–10.465; 7.30–10.46; 1.14) | 11.19 (10.076–13.258; 10.08–13.26; 1.10) | 0.67× | 27,008 / 17,017 | 11,261,005 / 11,261,261 | yes |
+| 32 | 100,000 | 65.60 (62.489–85.607; 62.49–85.61; 7.99) | 69.97 (66.236–73.132; 66.24–73.13; 2.70) | 0.94× | 118,923 / 18,948 | 26,875,749 / 26,876,005 | yes |
+| 32 | 1,000,000 | 722.42 (667.534–845.732; 667.53–845.73; 63.22) | 656.60 (627.643–663.955; 627.64–663.95; 13.18) | 1.10× | 1,034,236 / 34,453 | 26,875,749 / 26,876,005 | yes |
+| 4 | 10,000,000 | 2693.78 (2346.532–3139.012; 2346.53–3139.01; 307.40) | 1316.35 (1224.625–1414.804; 1224.63–1414.80; 56.30) | 2.05× | 10,065,365 / 67,526 | 8,888,188 / 8,887,708 | yes |
+
+**Re-check.** Because the base build ran after the head build in the first run, the 8-, 16- and 32-member cells under 1 000 000 records were re-run with the two builds interleaved: `--mode end-to-end --members 8,16,32 --records 1000,10000,100000 --large-records 0 --repeats 15`, three rounds, base then head in each round. Each table cell is the median and 95 % interval of 15 repeats. After is level with or faster than before in every cell and every round. For example, 32 members × 1 000 records read 2.27, 2.27 and 2.28 ms before against 2.23, 2.20 and 2.22 ms after. The m = 32 small-record readings from the first run were therefore run-order noise, not a regression.
+
+| Members | Records | Before median ms, 95 % CI (rounds 1, 2, 3) | After median ms, 95 % CI (rounds 1, 2, 3) |
+|---:|---:|---|---|
+| 8 | 1,000 | 1.04 (0.997–1.170); 0.91 (0.868–0.938); 0.88 (0.838–0.935) | 0.86 (0.831–0.881); 0.83 (0.775–0.884); 0.84 (0.825–0.881) |
+| 8 | 10,000 | 3.67 (3.502–4.728); 3.73 (3.610–3.808); 3.76 (3.691–3.884) | 2.22 (2.047–3.147); 1.81 (1.790–1.818); 1.81 (1.777–1.848) |
+| 8 | 100,000 | 33.49 (28.329–36.522); 32.99 (29.767–35.318); 34.13 (29.801–36.719) | 12.93 (12.112–17.117); 10.64 (10.550–16.098); 10.67 (10.548–16.919) |
+| 16 | 1,000 | 1.35 (1.331–1.394); 1.42 (1.389–1.488); 1.41 (1.363–1.444) | 1.29 (1.259–1.325); 1.36 (1.275–1.411); 1.28 (1.253–1.320) |
+| 16 | 10,000 | 4.45 (4.326–4.496); 4.82 (4.791–4.949); 4.80 (4.728–4.857) | 3.41 (3.357–3.526); 2.83 (2.714–3.017); 2.81 (2.762–2.911) |
+| 16 | 100,000 | 42.19 (38.565–43.118); 43.01 (42.135–44.071); 43.28 (42.109–44.298) | 28.00 (26.777–29.671); 24.28 (22.692–26.814); 24.60 (23.241–26.955) |
+| 32 | 1,000 | 2.27 (2.184–2.292); 2.27 (2.228–2.386); 2.28 (2.232–2.399) | 2.23 (2.200–2.338); 2.20 (2.079–2.244); 2.22 (2.202–2.302) |
+| 32 | 10,000 | 7.01 (6.950–7.037); 7.77 (7.707–7.833); 6.98 (6.936–7.033) | 5.96 (5.937–5.980); 5.28 (5.255–5.380); 5.31 (5.233–5.404) |
+| 32 | 100,000 | 61.92 (59.228–62.506); 64.45 (62.818–64.881); 60.14 (59.088–62.460) | 49.14 (48.202–49.862); 47.55 (46.430–49.407); 47.78 (45.870–48.184) |
+
+**Criterion (Performance Task Workflow).** The `ensemble_score_from_creature_dir` group in `rust_scorer/benches/scoring.rs` runs `score_from_creature_dir_ensemble` over the shared bench fixture (8 inputs, 2 outputs, 8 hidden — the `BENCH_SCORING_*` defaults) at `BENCH_SCORING_BYTES=200000000`, with 10 samples. The base build got the same `rust_scorer/benches/scoring.rs` copied into the base worktree. Criterion's `[low estimate high]` is its point estimate of the per-iteration time with its 95 % confidence interval. Command:
+
+```bash
+BENCH_SCORING_BYTES=200000000 cargo bench -p rust_scorer --bench scoring -- ensemble_score_from_creature_dir
+```
+
+| Members | Before (base `e64aad4`) [low estimate high] | After (head) [low estimate high] | Before / after (estimate) |
+|---:|---|---|---:|
+| 1 | [102.55 ms 104.05 ms 105.77 ms] | [75.638 ms 75.875 ms 76.366 ms] | 1.37× |
+| 4 | [243.21 ms 249.65 ms 259.56 ms] | [142.27 ms 144.69 ms 150.63 ms] | 1.73× |
+| 32 | [1.5146 s 1.5510 s 1.5926 s] | [888.01 ms 907.06 ms 933.67 ms] | 1.71× |
+
+The after build is 1.37×–1.73× faster, no interval overlaps, and the base run came after the head run.
+
+**Decision: kept.** The evidence is deterministic (the allocation count no longer scales with records within a partition, asserted by `allocations_no_longer_scale_with_records_within_a_partition`) and the timing gain reproduces, with no regression on re-check and a Criterion group that agrees (1.37×–1.73×). Inline storage (for example `smallvec`) was not adopted. The reused heap row already removes every per-record allocation, so inline storage could only save the one allocation per partition per chunk. It would also add a dependency and a spill path above its inline capacity (32 members × 8 B = 256 B on the stack), with no measured need.
+
 ## Learnings recovered from the early PR summaries (Issue #508)
 
 Measurements from PRs 1–105 whose outcomes were only ever recorded in the

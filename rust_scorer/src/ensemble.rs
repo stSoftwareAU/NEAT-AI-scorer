@@ -48,6 +48,14 @@
 //! `meanMemberError − ensembleError`, the identity, so a negative value beyond
 //! `f64` rounding is a bug signal, not noise to estimate around.
 //!
+//! ## One scratch buffer per partition
+//!
+//! Each Rayon partition of the statistics fold in
+//! [`score_from_creature_dir_ensemble`] owns one `EnsembleStats`, whose scratch
+//! row of member outputs is reused for every record, so the fold's allocations
+//! no longer grow with the record count (Issue #707); the arithmetic and merge
+//! order are unchanged.
+//!
 //! The mode never emits a population candidate and carries no `score`: an
 //! ensemble has no single complexity. `MSE` only, forward-only members only.
 
@@ -116,6 +124,9 @@ pub struct EnsembleStats {
     cross: Vec<f64>,
     /// `gram[(j * members + a) * members + b] = Σ o_{a,j} · o_{b,j}`.
     gram: Vec<f64>,
+    /// Member outputs of the record being folded, as f64; reused by every
+    /// [`Self::add_record`] call so a partition allocates it once (Issue #707).
+    scratch: Vec<f64>,
 }
 
 impl EnsembleStats {
@@ -129,13 +140,14 @@ impl EnsembleStats {
             target_sq: vec![0.0; outputs],
             cross: vec![0.0; outputs * members],
             gram: vec![0.0; outputs * members * members],
+            scratch: vec![0.0; members],
         }
     }
 
     /// Fold one record: `targets[j]` and `output(a, j)` for member `a`.
     pub fn add_record(&mut self, targets: &[f32], output: impl Fn(usize, usize) -> f32) {
         let m = self.members;
-        let mut o = vec![0.0_f64; m];
+        let o = &mut self.scratch;
         for (j, &t) in targets.iter().enumerate().take(self.outputs) {
             let t = f64::from(t);
             self.target_sq[j] += t * t;
@@ -143,13 +155,13 @@ impl EnsembleStats {
                 *slot = f64::from(output(a, j));
             }
             let cross = &mut self.cross[j * m..(j + 1) * m];
-            for (c, &oa) in cross.iter_mut().zip(&o) {
+            for (c, &oa) in cross.iter_mut().zip(o.iter()) {
                 *c += t * oa;
             }
             let gram = &mut self.gram[j * m * m..(j + 1) * m * m];
             for (a, &oa) in o.iter().enumerate() {
                 let row = &mut gram[a * m..(a + 1) * m];
-                for (g, &ob) in row.iter_mut().zip(&o) {
+                for (g, &ob) in row.iter_mut().zip(o.iter()) {
                     *g += oa * ob;
                 }
             }
@@ -497,6 +509,9 @@ pub fn score_from_creature_dir_ensemble(
     let report = stats.report(&member_errors, top_k)?;
     Ok((results, report))
 }
+
+#[cfg(test)]
+mod scratch_differential;
 
 #[cfg(test)]
 mod tests {

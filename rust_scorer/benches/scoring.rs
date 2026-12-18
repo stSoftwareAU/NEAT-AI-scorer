@@ -10,6 +10,9 @@
 //!   sweeping the concurrent `.bin` reader count (Issue #529).
 //! * `score_from_creature_dir` — directory mode at `N=10` and `N=50` creatures,
 //!   exercised through [`rust_scorer::multi_score::score_from_creature_dir`].
+//! * `ensemble_score_from_creature_dir` — `--ensemble mean` at `N=1`, `4` and
+//!   `32` members (Issue #707), exercised through
+//!   [`rust_scorer::ensemble::score_from_creature_dir_ensemble`].
 //! * `unpack_and_mse_inner` — micro-benchmark over a fixed in-memory chunk
 //!   that mirrors the inner loop combining little-endian `f32` unpack and
 //!   `mse_sum_batch_packed`.
@@ -49,6 +52,7 @@ use neat_core::training_data::{TrainingDataConfig, find_bin_files};
 use std::sync::Arc;
 
 use rust_scorer::cost::CostKind;
+use rust_scorer::ensemble::score_from_creature_dir_ensemble;
 use rust_scorer::fixture_json::{creature_envelope, neuron_json, synapse_json};
 use rust_scorer::gpu::{GpuBackendLabel, GpuMode, resolve_backend, select_adapter};
 use rust_scorer::multi_score::{
@@ -58,6 +62,7 @@ use rust_scorer::multi_score::{
 use rust_scorer::prod_fixture::{
     corpus_record_count, load_production_creature, production_creature_path_from_env,
 };
+use rust_scorer::sampling::SampleSpec;
 use rust_scorer::stream_score::{
     AUTO_FILE_READ_WORKERS, accumulate_cost_sum_forward_only_fused,
     accumulate_cost_sum_forward_only_fused_with_workers,
@@ -404,6 +409,50 @@ fn bench_score_from_creature_dir(c: &mut Criterion) {
                     CostKind::default().into(),
                 )
                 .expect("multi-creature score");
+                black_box(result);
+            });
+        });
+    }
+    group.finish();
+}
+
+/// Issue #707: end-to-end `--ensemble mean` over the shared fixture, so the
+/// reused-scratch statistics fold has before/after Criterion evidence at
+/// `BENCH_SCORING_BYTES`. Uses only APIs that predate #707, so the same group
+/// runs on the base commit for the "before" figures.
+fn bench_ensemble_score_from_creature_dir(c: &mut Criterion) {
+    let fix = fixture();
+    let mut group = c.benchmark_group("ensemble_score_from_creature_dir");
+    group.sample_size(10);
+    group.measurement_time(Duration::from_secs(15));
+    group.throughput(Throughput::Bytes(fix.total_bytes as u64));
+
+    for &n in &[1_usize, 4_usize, 32_usize] {
+        // Materialise an N-creature sub-directory by copying from the pool.
+        let sub_dir = fix
+            .creatures_root
+            .parent()
+            .unwrap()
+            .join(format!("ensemble-{n}"));
+        if !sub_dir.exists() {
+            fs::create_dir_all(&sub_dir).unwrap();
+            for i in 0..n {
+                let src = fix.creatures_root.join(format!("creature-{i:03}.json"));
+                let dst = sub_dir.join(format!("creature-{i:03}.json"));
+                fs::copy(&src, &dst).expect("copy creature");
+            }
+        }
+
+        group.bench_with_input(BenchmarkId::new("members", n), &sub_dir, |b, dir| {
+            b.iter(|| {
+                let result = score_from_creature_dir_ensemble(
+                    dir,
+                    &fix.data_dir,
+                    CostKind::Mse.into(),
+                    &SampleSpec::full(),
+                    None,
+                )
+                .expect("ensemble score");
                 black_box(result);
             });
         });
@@ -1137,6 +1186,7 @@ criterion_group!(
     bench_score_from_json_fused,
     bench_fused_multi_file,
     bench_score_from_creature_dir,
+    bench_ensemble_score_from_creature_dir,
     bench_early_exit_directory,
     bench_unpack_and_mse_inner,
     bench_gpu_score_from_creature_dir,
