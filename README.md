@@ -140,7 +140,7 @@ Configuration (ignore list, skip paths, check-filenames / check-hidden flags) is
 
 This section is the single documented home for the workspace's binary list; `rust_scorer/Cargo.toml` owns it and `CONTRIBUTING.md` / `AGENTS.md` cite it rather than keeping their own copies (Issue #509). `scripts/check-binary-list-docs.sh` (invoked from `quality.sh`, covered by `tests/scripts/binary_list_docs.bats`) fails the gate when a manifest binary is missing here, or when either of those documents restates the list.
 
-Binaries: `rust_scorer`, `float_scan_bench`, `cost_scan_bench`, `gpu_pipeline_alloc_bench`, `if_tree_batch_bench`, `cohort_bench`, `compaction_bench` (see `rust_scorer/Cargo.toml`). `cost_scan_bench` (Issue #124) sweeps every supported [`CostKind`](rust_scorer/src/cost.rs) through the forward-only fused path against a single creature and a `.bin` corpus, emitting a JSON summary for per-cost CPU baseline comparison. `gpu_pipeline_alloc_bench` (Issue #202) counts heap allocations during a multi-chunk pipelined (`inflight_chunks == 2`) GPU directory run; it skips cleanly on CPU-only hosts. `if_tree_batch_bench` (Issue #574) scores a batch of `IF` decision-tree candidates against one generated corpus and reports candidates/second and records/second — see [Tree-heavy candidate batching bench](#tree-heavy-candidate-batching-bench-issue-574). `cohort_bench` (Issue #683) scores graft, weight-change and removal cohorts of a production-scale synthetic creature in directory mode and cohort mode — see [Cohort scoring bench](#cohort-scoring-bench-issue-683). `compaction_bench` (Issue #690) scores a synthetic creature set and its `neat_core::compact_creature` candidates in directory mode and compares the pairs — see [Compaction compatibility](#compaction-compatibility-issue-690).
+Binaries: `rust_scorer`, `float_scan_bench`, `cost_scan_bench`, `gpu_pipeline_alloc_bench`, `if_tree_batch_bench`, `cohort_bench`, `compaction_bench`, `ensemble_bench` (see `rust_scorer/Cargo.toml`). `cost_scan_bench` (Issue #124) sweeps every supported [`CostKind`](rust_scorer/src/cost.rs) through the forward-only fused path against a single creature and a `.bin` corpus, emitting a JSON summary for per-cost CPU baseline comparison. `gpu_pipeline_alloc_bench` (Issue #202) counts heap allocations during a multi-chunk pipelined (`inflight_chunks == 2`) GPU directory run; it skips cleanly on CPU-only hosts. `if_tree_batch_bench` (Issue #574) scores a batch of `IF` decision-tree candidates against one generated corpus and reports candidates/second and records/second — see [Tree-heavy candidate batching bench](#tree-heavy-candidate-batching-bench-issue-574). `cohort_bench` (Issue #683) scores graft, weight-change and removal cohorts of a production-scale synthetic creature in directory mode and cohort mode — see [Cohort scoring bench](#cohort-scoring-bench-issue-683). `compaction_bench` (Issue #690) scores a synthetic creature set and its `neat_core::compact_creature` candidates in directory mode and compares the pairs — see [Compaction compatibility](#compaction-compatibility-issue-690). `ensemble_bench` (Issue #707) times the ensemble statistics fold with the pre-change per-record allocation against the reused scratch buffer, and end-to-end `--ensemble mean` throughput — see [Ensemble accumulation bench](#ensemble-accumulation-bench-issue-707).
 
 ## CLI
 
@@ -2457,6 +2457,40 @@ the cohort/directory wall ratio, and the largest relative error difference.
 production creature is private and never fetched, so the fixture is synthetic
 at production size. Recorded numbers live in
 [`docs/performance-baseline.md`](docs/performance-baseline.md#cohort-scoring--22-november-2026-issue-683).
+
+### Ensemble accumulation bench (Issue #707)
+
+`ensemble_bench` times the statistics fold behind `--ensemble mean`
+([`EnsembleStats`](rust_scorer/src/ensemble.rs)) in two modes:
+
+- **`accumulation`** isolates the fold. Targets and member outputs are generated
+  up front, then each partition of the record range runs `add_record` on the
+  rayon pool and the partitions merge in order. The pre-change accumulator,
+  which allocated a fresh `m`-element buffer for every record, runs over the
+  same data as the `legacy` variant. The two alternate which goes first each
+  round, and `median_speedup` is the legacy median over the reused median.
+- **`end-to-end`** runs `score_from_creature_dir_ensemble` over `m` synthetic
+  creatures and a multi-file corpus, activation included. Each row carries the
+  ensemble error and its `f64` bit pattern, so two builds can be checked for
+  identical results.
+
+```bash
+cargo build --release -p rust_scorer --bin ensemble_bench
+./target/release/ensemble_bench --mode accumulation
+./target/release/ensemble_bench --mode end-to-end
+```
+
+The default sweep is `--members 1,4,8,16,32` × `--records 1000,10000,100000,1000000`,
+plus a `--large-members 4` × `--large-records 10000000` run (`--large-records 0`
+disables it). `--repeats` (default 7) sets the timed runs per variant. Each
+variant reports the median, min, max, standard deviation and the 95 % interval
+of the median (`null` below 6 runs), with the allocation count, bytes requested
+and peak live bytes of the last run. Output is one JSON object per line.
+
+The "before" end-to-end figures come from copying `rust_scorer/src/bin/ensemble_bench/`
+and its `[[bin]]` stanza into a worktree of the base commit, so the bench uses
+only APIs that exist there. Timings are indicative and never a CI gate. Results
+are recorded in [`docs/performance-baseline.md`](docs/performance-baseline.md).
 
 ### Knob sweep harness (Issue #545)
 

@@ -65,6 +65,13 @@ path = "src/bin/cohort_bench.rs"
 name = "compaction_bench"
 path = "src/bin/compaction_bench.rs"
 
+# Ensemble accumulation and end-to-end bench (Issue #707). Times the reused-scratch
+# ensemble statistics fold against the pre-change per-record allocation, and
+# `--ensemble mean` throughput over a synthetic directory and corpus.
+[[bin]]
+name = "ensemble_bench"
+path = "src/bin/ensemble_bench/main.rs"
+
 # Criterion bench harness — see `benches/scoring.rs` and
 # `docs/performance-baseline.md`. Not wired into `quality.sh` (Criterion runs
 # are slow and non-deterministic enough to be unsuitable as a merge gate);
