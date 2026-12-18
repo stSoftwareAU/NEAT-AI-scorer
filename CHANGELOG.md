@@ -113,6 +113,13 @@ section to the released version with its date.
 
 ### Changed
 
+- **Ensemble statistics fold allocates per partition, not per record (Issue
+  #707).** `EnsembleStats::add_record` reuses one scratch row of member outputs
+  instead of building an `m`-element `Vec<f64>` for every record, so each Rayon
+  partition of the `--ensemble mean` fold allocates it once; results are
+  bit-identical (differential tests against the pre-change accumulator). The new
+  `ensemble_bench` binary and the `ensemble_score_from_creature_dir` Criterion
+  group measure it; results in `docs/performance-baseline.md`.
 - **`neat-core` pin v0.39.0 → v0.44.1.** Acknowledges the breaking minors
   0.40.0–0.44.0 in `neat-core.expected-version`. The only one that reaches
   scorer is the retirement of the `MEAN` squash (0.43.0 refuses it at
