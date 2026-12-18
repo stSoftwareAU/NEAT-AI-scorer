@@ -329,4 +329,22 @@
 #
 # Verified against the v0.44.1 pin (fedfe41) by a clean `cargo build
 # --workspace --all-targets` and the full scorer test suite.
-0.44.1
+0.46.12
+#
+# 0.44.1 -> 0.46.12: acknowledge the two breaking minors presented since 0.44.1
+# (NEAT-AI-core RELEASING.md "Breaking-change log"); neither reaches scorer.
+#   * 0.45.0 (Issue #994) turns `ScoreError::InvalidObservationWidth` from a
+#     unit variant into `InvalidObservationWidth(CreatureError)` and makes
+#     `compute_score_components` apply the shared `validate_creature_width`
+#     rule. scorer never names `ScoreError` or `compute_score_components`: it
+#     keeps its own `scoring::ScoringError::InvalidObservationWidth` and calls
+#     `validate_creature_width` itself (`rust_scorer/src/scoring.rs`).
+#   * 0.46.0 (Issue #997) adds the public field `tags: Option<Vec<CompactTag>>`
+#     to `NeuronExport`. Every scorer `NeuronExport` literal already ends in
+#     `..Default::default()` (the 0.38.2 migration), so none stops compiling,
+#     and scorer never reads or writes neuron tags.
+# 0.46.1-0.46.12 are patch-level within the handled 0.46 line.
+#
+# Verified against the v0.46.12 pin (3516556) by a clean `cargo clippy
+# --workspace --all-targets --all-features -- -D warnings` and the scorer
+# test suite.

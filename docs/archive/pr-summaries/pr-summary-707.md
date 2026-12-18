@@ -16,7 +16,10 @@ The PR also adds:
 - the `ensemble_bench` release benchmark;
 - an `ensemble_score_from_creature_dir` Criterion group;
 - the recorded evidence in `docs/performance-baseline.md`;
-- a CHANGELOG entry.
+- a CHANGELOG entry;
+- an acknowledgement of the neat-core 0.46.12 pin in `neat-core.expected-version`
+  (baseline 0.44.1 → 0.46.12), which the family-sync pin move required for the
+  version gate to pass. No scorer code changed for it.
 
 Closes #707.
 
@@ -140,6 +143,11 @@ flowchart LR
   - `allocations_no_longer_scale_with_records_within_a_partition` uses a per-thread counting global allocator (test binary only). The legacy accumulator is the positive control.
 - Red/green: `add_record` was temporarily reverted to the per-record `vec!` while the field was kept live. The allocation test then failed with `records=16: reused-scratch add_record allocated 16 times` (left 16, right 0). It passed with the change restored. The two parity tests are expected green on base: they guard bit-identity, not the allocation.
 - Added the `ensemble_score_from_creature_dir` group to `rust_scorer/benches/scoring.rs`. It is not run by CI, consistent with the other Criterion groups.
+- `./scripts/check-neat-core-version.sh` and `bats tests/scripts` (including
+  `real repository baseline acknowledges the pinned neat-core release`) pass
+  with the 0.46.12 baseline. Core 0.45.0 (`ScoreError::InvalidObservationWidth`
+  payload) and 0.46.0 (`NeuronExport::tags`) are the breaking minors; scorer
+  names neither and its `NeuronExport` literals use `..Default::default()`.
 - No existing test was edited. `rust_scorer/tests/ensemble_mode.rs` and the `ensemble::tests` unit tests pass unchanged.
 - `./quality.sh < /dev/null` passed on the final head (all checks, including the full `cargo test` suite, clippy, rustdoc and the docs gates).
 
