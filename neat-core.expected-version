@@ -329,7 +329,7 @@
 #
 # Verified against the v0.44.1 pin (fedfe41) by a clean `cargo build
 # --workspace --all-targets` and the full scorer test suite.
-0.46.12
+0.47.10
 #
 # 0.44.1 -> 0.46.12: acknowledge the two breaking minors presented since 0.44.1
 # (NEAT-AI-core RELEASING.md "Breaking-change log"); neither reaches scorer.
@@ -348,3 +348,21 @@
 # Verified against the v0.46.12 pin (3516556) by a clean `cargo clippy
 # --workspace --all-targets --all-features -- -D warnings` and the scorer
 # test suite.
+#
+# 0.46.12 -> 0.47.10: acknowledge the one breaking minor presented since
+# 0.46.12 (NEAT-AI-core RELEASING.md "Breaking-change log"); it does not reach
+# scorer.
+#   * 0.47.0 (Issue #1038) adds `CreatureError::DuplicateNeuronUuid { uuid }`
+#     and refuses at `compile_creature` a creature that lists one neuron UUID
+#     twice, or reuses an input wire UUID for a neuron. scorer never matches
+#     `CreatureError` exhaustively (its uses are `matches!` in
+#     `rust_scorer/tests/dangling_target_refusal.rs` and
+#     `rust_scorer/tests/declared_width_ceiling.rs`), so the added variant
+#     breaks nothing. The new refusal only stops a creature the scorer used to
+#     wire wrongly, and the CLI already reports a `CreatureError` as a non-zero
+#     exit with the message on stderr.
+# 0.47.1-0.47.10 are patch-level within the handled 0.47 line.
+#
+# Verified against the v0.47.10 pin by a clean `cargo clippy --workspace
+# --all-targets --all-features -- -D warnings` and the full scorer test suite
+# (53 test binaries, 0 failed).
