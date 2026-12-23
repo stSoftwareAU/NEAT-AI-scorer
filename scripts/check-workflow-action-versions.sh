@@ -23,6 +23,13 @@
 #
 #     uses: owner/repo@<40-char-hex-sha>  # <version-or-ref label>
 #
+# One exact exception (NEAT-AI-core#1079): the family Markdown lint action,
+# `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop`, is followed
+# at `@Develop` so a bump (markdownlint-cli2, a pinned action, the Node pin) is
+# one change in core. Core's Develop is protected by review like any release
+# branch, and the action's own `uses:` are SHA-pinned there. Any other ref of
+# it, and every other action, keeps the SHA-pin rule.
+#
 # The 40-char SHA is the supply-chain pin. The trailing `# <label>` records
 # the human-readable upstream version (e.g. `v5`, `v8.1.0`,
 # `stable, frozen 2026-05-18`) so reviewers can spot drift at a glance and
@@ -171,6 +178,10 @@ parse_label_major() {
 
 SHA_RE='^[0-9a-f]{40}$'
 
+# NEAT-AI-core#1079: the one reference allowed at a branch ref (see header).
+CORE_MARKDOWN_LINT_ACTION='stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint'
+CORE_MARKDOWN_LINT_REF='Develop'
+
 FOUND_ANY=0
 
 while IFS= read -r workflow; do
@@ -182,6 +193,11 @@ while IFS= read -r workflow; do
 
   while IFS=$'\t' read -r file lineno action ref comment; do
     [[ -z "${action:-}" ]] && continue
+
+    if [[ "$action" == "$CORE_MARKDOWN_LINT_ACTION" && "$ref" == "$CORE_MARKDOWN_LINT_REF" ]]; then
+      echo "OK   $file:$lineno: $action@$ref (NEAT-AI-core family action, review-protected Develop — NEAT-AI-core#1079)"
+      continue
+    fi
 
     policy="$(lookup_policy "$action")"
 

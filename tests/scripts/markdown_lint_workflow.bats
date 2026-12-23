@@ -1,6 +1,10 @@
 #!/usr/bin/env bats
 # Tests for scripts/check-markdown-lint-workflow.sh — Issue #63.
 #
+# NEAT-AI-core#1079: the checkout, Node setup and pinned markdownlint-cli2
+# install/run now live in NEAT-AI-core's family composite action, which the
+# workflow calls at `@Develop`; the tests for those steps moved to core.
+#
 # Exercises the standalone Markdown Lint workflow validator with synthetic
 # workflow YAML in temporary directories so behaviour (exit codes, reported
 # failures) is verified end-to-end without mutating the real workflow file.
@@ -42,14 +46,7 @@ jobs:
   markdownlint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "lts/*"
-      - name: Install markdownlint-cli2
-        run: npm install -g markdownlint-cli2@0.23.3
-      - name: Run markdownlint-cli2
-        run: markdownlint-cli2
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop
 EOF
 }
 
@@ -59,7 +56,7 @@ EOF
   [ "$status" -eq 0 ]
   # Issue #360: prove every rule was individually evaluated and passed via the
   # machine-checkable "OK   " marker rather than pinning informational wording.
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 4 ]
 }
 
 # Business-logic change (Issue #371 reverses Issue #207): a lint/checker
@@ -159,105 +156,55 @@ PY
   [[ "$output" == *"no 'permissions: contents: read'"* ]]
 }
 
-@test "fails when actions/checkout is unpinned" {
+@test "fails when the workflow does not call core's family action (NEAT-AI-core#1079)" {
   write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-  sed -i.bak 's|actions/checkout@v5|actions/checkout@main|' "$TMP_WF/markdown-lint.yml"
+  sed -i.bak '/NEAT-AI-core\/.github\/actions\/markdown-lint/d' "$TMP_WF/markdown-lint.yml"
   run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"actions/checkout"* ]]
-  [[ "$output" == *"not pinned"* ]]
+  [[ "$output" == *"does not call NEAT-AI-core's family action"* ]]
 }
 
-@test "accepts a 40-char checkout SHA starting with a hex letter (Issue #511)" {
-  # The pre-#136 `v?[0-9]+` regex this validator used to carry rejected SHAs
-  # whose leading character is a-f. The shared helper accepts them.
-  write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-  sed -i.bak 's|actions/checkout@v5|actions/checkout@a1d282b9c3e4f5061728394a5b6c7d8e9f001122|' "$TMP_WF/markdown-lint.yml"
-  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"actions/checkout pinned"* ]]
-}
-
-@test "fails when actions/setup-node is unpinned" {
-  write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-  sed -i.bak 's|actions/setup-node@v4|actions/setup-node@main|' "$TMP_WF/markdown-lint.yml"
-  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"actions/setup-node"* ]]
-  [[ "$output" == *"not pinned"* ]]
-}
-
-@test "fails when actions/setup-node step is missing" {
-  write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-  sed -i.bak '/actions\/setup-node/d' "$TMP_WF/markdown-lint.yml"
-  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"actions/setup-node"* ]]
-  [[ "$output" == *"missing"* ]]
-}
-
-@test "fails when markdownlint-cli2 install step is missing" {
-  write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-  sed -i.bak '/npm install -g markdownlint-cli2/d' "$TMP_WF/markdown-lint.yml"
-  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"install step missing"* ]]
-}
-
-# Issue #639: an unpinned `npm install -g markdownlint-cli2` runs whatever the
-# registry serves at that moment, so a hijacked release executes on the runner
-# with the workflow's GITHUB_TOKEN in scope and no embargo.
-@test "fails when the markdownlint-cli2 install carries no version pin (Issue #639)" {
-  write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-  sed -i.bak 's|markdownlint-cli2@0.23.3|markdownlint-cli2|' "$TMP_WF/markdown-lint.yml"
-  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"not pinned to an exact version"* ]]
-}
-
-# A range or dist-tag resolves at install time exactly like a bare name, so it
-# is rejected too.
-@test "fails when the markdownlint-cli2 install uses a floating spec (Issue #639)" {
-  for spec in "latest" "^0.23.3" "~0.23.3" ">=0.23.3" "*" "0.23"; do
-    write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-    python3 - "$TMP_WF/markdown-lint.yml" "$spec" <<'PY'
-import sys
-path, spec = sys.argv[1], sys.argv[2]
-with open(path) as fh:
-    text = fh.read()
-text = text.replace("markdownlint-cli2@0.23.3", "markdownlint-cli2@" + spec)
-with open(path, "w") as fh:
-    fh.write(text)
-PY
-    run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"not pinned to an exact version"* ]]
-  done
-}
-
-# A pre-release is still an exact, immutable version — accept it.
-@test "accepts an exact pre-release pin (Issue #639)" {
-  write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-  sed -i.bak 's|markdownlint-cli2@0.23.3|markdownlint-cli2@0.24.0-rc.1|' "$TMP_WF/markdown-lint.yml"
-  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"install pinned to an exact version"* ]]
-}
-
-@test "fails when markdownlint-cli2 is not invoked" {
+# The inline steps the action replaced are no substitute for it: a copy drifts
+# from the family's one lint, which is what NEAT-AI-core#1079 retires.
+@test "fails when the lint is inlined instead of calling core's action (NEAT-AI-core#1079)" {
   write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
   python3 - "$TMP_WF/markdown-lint.yml" <<'PY'
 import sys
 path = sys.argv[1]
 with open(path) as fh:
     text = fh.read()
-text = text.replace("      - name: Run markdownlint-cli2\n        run: markdownlint-cli2\n", "")
+text = text.replace(
+    "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop\n",
+    "      - uses: actions/checkout@v5\n"
+    "      - name: Install markdownlint-cli2\n"
+    "        run: npm install -g markdownlint-cli2@0.23.3\n"
+    "      - name: Run markdownlint-cli2\n"
+    "        run: markdownlint-cli2\n",
+)
 with open(path, "w") as fh:
     fh.write(text)
 PY
   run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"not invoked"* ]]
+  [[ "$output" == *"does not call NEAT-AI-core's family action"* ]]
+}
+
+@test "fails when core's action is called at another ref (NEAT-AI-core#1079)" {
+  for ref in "main" "v1" "Develop-old" "1111111111111111111111111111111111111111"; do
+    write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
+    sed -i.bak "s|markdown-lint@Develop|markdown-lint@${ref}|" "$TMP_WF/markdown-lint.yml"
+    run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"does not call NEAT-AI-core's family action"* ]]
+  done
+}
+
+@test "fails when core's action is only named in a comment (NEAT-AI-core#1079)" {
+  write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
+  sed -i.bak 's|      - uses: stSoftwareAU|      # - uses: stSoftwareAU|' "$TMP_WF/markdown-lint.yml"
+  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"does not call NEAT-AI-core's family action"* ]]
 }
 
 @test "reports an error when the workflow file does not exist" {

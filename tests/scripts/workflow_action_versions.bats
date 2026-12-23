@@ -227,6 +227,47 @@ EOF
   [[ "$output" != *"WARN"* ]]
 }
 
+# NEAT-AI-core#1079: core's family Markdown lint action is followed at
+# `@Develop` (a bump is one change in core; Develop is review-protected).
+@test "accepts core's family Markdown lint action at @Develop (NEAT-AI-core#1079)" {
+  cat >"$TMP_WF/example.yml" <<'EOF'
+name: Example
+on: [pull_request]
+jobs:
+  markdownlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop
+EOF
+  run "$SCRIPT_UNDER_TEST" --workflows "$TMP_WF"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"FAIL"* ]]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 1 ]
+}
+
+# The exception is exactly that action at exactly `Develop`: another ref of it,
+# or another core action at `Develop`, keeps the SHA-pin rule.
+@test "still requires a SHA for core's action at another ref or another core action (NEAT-AI-core#1079)" {
+  for line in \
+    "stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@main" \
+    "stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@v1" \
+    "stSoftwareAU/NEAT-AI-core/.github/actions/other@Develop" \
+    "stSoftwareAU/NEAT-AI-scorer/.github/actions/markdown-lint@Develop"; do
+    cat >"$TMP_WF/example.yml" <<EOF
+name: Example
+on: [pull_request]
+jobs:
+  markdownlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ${line}
+EOF
+    run "$SCRIPT_UNDER_TEST" --workflows "$TMP_WF"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"not SHA-pinned"* ]]
+  done
+}
+
 @test "reports an error when the workflows directory does not exist" {
   run "$SCRIPT_UNDER_TEST" --workflows "$TMP_WF/does-not-exist"
   [ "$status" -ne 0 ]

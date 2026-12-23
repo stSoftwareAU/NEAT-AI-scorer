@@ -2244,7 +2244,9 @@ credentials carry no `workflow` OAuth scope
 A standalone Markdown Lint workflow
 (`.github/workflows/markdown-lint.yml`, Issue #63) runs
 `markdownlint-cli2` against the existing `.markdownlint-cli2.yaml`
-config on every pull request. As a lint/checker it gates the PR only
+config on every pull request, through NEAT-AI-core's family composite action
+`stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop`
+(NEAT-AI-core#1079). As a lint/checker it gates the PR only
 and deliberately carries no `push:` trigger (Issue #371) — a post-merge
 push run to the default branch (`Develop`) would just duplicate the run
 that already gated the PR. The workflow keeps README/docs style
@@ -2252,15 +2254,17 @@ regressions out of merged commits without depending on the full CI graph. It is 
 `scripts/check-markdown-lint-workflow.sh` (invoked from `quality.sh`)
 and covered end-to-end by `tests/scripts/markdown_lint_workflow.bats`.
 
-The `npm install -g markdownlint-cli2@<major>.<minor>.<patch>` step is pinned
-to an **exact version** (Issue #639). `uses:` SHA-pinning never reaches inside a
+The action's `npm install -g markdownlint-cli2@<major>.<minor>.<patch>` step is
+pinned to an **exact version** (Issue #639), and so is its Node. `uses:` SHA-pinning never reaches inside a
 `run:` block, so an unpinned install resolves whatever the registry serves at
 that moment: a hijacked release would execute on the runner with this
 workflow's `GITHUB_TOKEN` in scope, the instant it is published and with no
-embargo. The validator rejects a bare name, a dist-tag (`@latest`) and any
+embargo. Core's guard rejects a bare name, a dist-tag (`@latest`) and any
 range (`@^1.2.3`, `@1.2`) — each of those resolves at install time — while
 accepting an exact pre-release such as `@0.24.0-rc.1`, which is immutable.
-Bumping the pin is a deliberate edit to the workflow YAML.
+That pin and its guard now live in NEAT-AI-core, beside the action; bumping it
+is one deliberate edit there for the whole family. Here,
+`scripts/check-markdown-lint-workflow.sh` requires the exact `@Develop` step.
 
 ### Review governance (CODEOWNERS) — Issue #176
 
