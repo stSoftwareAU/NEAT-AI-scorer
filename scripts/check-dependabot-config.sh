@@ -18,6 +18,11 @@
 #      are exempt from cooldown, so advisory fixes still land immediately.
 #   6. Ignore `neat-core` — `scripts/family-pins.sh` owns that release-tag pin
 #      (Issue #630), and a second bumper would race it.
+#   7. Carry a `github-actions` entry at the repository root, allowed only
+#      `stSoftwareAU/NEAT-AI-core*`, with a `cooldown` of at least seven days
+#      (NEAT-AI-core#1081). It moves the Markdown lint pin, whose trailing
+#      comment names the core release its SHA is, to each new core release;
+#      the allow list keeps every other action on its existing pin.
 #
 # Takes an optional `--config PATH` so BATS tests can exercise fixtures.
 set -euo pipefail
@@ -167,6 +172,29 @@ def report(passed, ok_msg, fail_msg):
 
 report(version == "2", "declares version: 2",
        f"must declare version: 2 (found {version!r})")
+
+CORE_ACTIONS = "stSoftwareAU/NEAT-AI-core*"
+actions = [p for p in parsed
+           if "github-actions" in values(p, "package-ecosystem")]
+actions_ok = [
+    p for p in actions
+    if any(d.rstrip("/") == "" for d in
+           values(p, "directory") + values(p, "directories[]"))
+    and values(p, "allow[].dependency-name") == [CORE_ACTIONS]
+]
+report(bool(actions_ok),
+       f"github-actions entry at the root moves only {CORE_ACTIONS}",
+       "needs a package-ecosystem: github-actions entry with directory \"/\" "
+       f"and an allow list of only dependency-name: \"{CORE_ACTIONS}\" — it "
+       "moves the Markdown lint pin to each core release (NEAT-AI-core#1081)")
+actions_entry = actions_ok[0] if actions_ok else (actions[0] if actions else [])
+actions_cooldown = values(actions_entry, "cooldown.default-days")
+report(bool(actions_cooldown) and actions_cooldown[0].isdigit()
+       and int(actions_cooldown[0]) >= 7,
+       "github-actions cooldown default-days is "
+       f"{actions_cooldown[0] if actions_cooldown else ''}",
+       "github-actions cooldown default-days must be >= 7 (Semgrep "
+       "dependabot-missing-cooldown)")
 
 cargo = [p for p in parsed if "cargo" in values(p, "package-ecosystem")]
 if not cargo:

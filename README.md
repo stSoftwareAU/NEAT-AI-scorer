@@ -1872,6 +1872,10 @@ gives the repo its own bump trigger:
   `bump-deps.sh`'s 24-hour quarantine).
 - **`neat-core` is ignored.** `scripts/family-pins.sh` owns that release-tag
   pin ([neat-core release pin](#neat-core-release-pin-issue-630)).
+- **The Markdown lint pin follows core releases.** A weekly `github-actions`
+  run, allowed only `stSoftwareAU/NEAT-AI-core*` and with the same seven-day
+  cooldown, moves `markdown-lint.yml`'s core SHA and its `# vX.Y.Z` comment to
+  each new core release (NEAT-AI-core#1081).
 
 Security updates also need the repository's *Dependabot security updates*
 setting turned on; that is a maintainer action in the GitHub UI.
@@ -1880,7 +1884,8 @@ setting turned on; that is a maintainer action in the GitHub UI.
 `scripts/check-dependabot-config.sh` (wired into `quality.sh`, covered by
 `tests/scripts/dependabot_config.bats`) fails the gate if the config loses
 the cargo entry, the root directory, a daily/weekly schedule, the cooldown or
-the `neat-core` ignore.
+the `neat-core` ignore, or the `github-actions` entry, its NEAT-AI-core-only
+allow list or its cooldown.
 
 ```mermaid
 flowchart LR
@@ -2266,8 +2271,9 @@ That pin and its guard now live in NEAT-AI-core, beside the action. Here the
 action itself is pinned to a 40-character core commit SHA like every other
 action, because the organisation requires SHA-pinned actions (GitHub refuses to
 start a branch-referenced one); `scripts/check-markdown-lint-workflow.sh`
-requires the step at a core commit SHA, and moving the family lint forward means
-moving that SHA.
+requires the step at a core commit SHA. That SHA's trailing comment names the
+core release it is (`# v0.47.15`), so Dependabot moves both to each new core
+release (NEAT-AI-core#1081).
 
 ### Review governance (CODEOWNERS) — Issue #176
 
