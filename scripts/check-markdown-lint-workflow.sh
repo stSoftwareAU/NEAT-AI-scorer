@@ -5,11 +5,12 @@
 #   1. Trigger on pull_request so every change is linted before merge.
 #   2. Declare an explicit `permissions:` block (least privilege —
 #      `contents: read` is sufficient because markdownlint only reads source).
-#   3. Pin `actions/checkout` to a numeric major version or a 40-char SHA
-#      (Node 24 policy — see scripts/check-workflow-action-versions.sh).
-#   4. Provision Node via `actions/setup-node` pinned to a numeric major.
-#   5. Install and invoke `markdownlint-cli2` so the lint gate actually runs,
-#      with the install pinned to an exact version (Issue #639).
+#   3. Run the lint through NEAT-AI-core's family composite action,
+#      `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint`, pinned to a
+#      40-character core commit SHA (NEAT-AI-core#1079). The checkout without persisted credentials
+#      (Issue #384), the exact Node, the exact markdownlint-cli2 install
+#      (Issue #639) and the run itself live in that action now, so they are
+#      checked in core, not here.
 #
 # The script takes a single optional `--workflow PATH` argument so BATS tests
 # can exercise it against fixtures. When called with no argument it validates
@@ -92,50 +93,21 @@ fi
 #    scripts/lib/workflow-checks.sh (Issue #514).
 require_readonly_permissions "$WORKFLOW"
 
-# 3. actions/checkout pinned to a numeric major (vN) or a 40-char SHA, via the
-#    shared rule in scripts/lib/workflow-checks.sh (Issue #511). Branch refs
-#    disallowed.
-require_pinned_checkout "$WORKFLOW"
-
-# 4. actions/setup-node pinned to a numeric major (vN). Branch refs disallowed.
-setup_node_line="$(grep -nE 'uses:[[:space:]]*actions/setup-node@' "$WORKFLOW" || true)"
-if [[ -z "$setup_node_line" ]]; then
-  fail "actions/setup-node step missing — Node toolchain not provisioned"
-elif echo "$setup_node_line" | grep -qE 'actions/setup-node@v?[0-9]+'; then
-  ok "actions/setup-node pinned to a numeric major"
+# 3. The lint runs through NEAT-AI-core's family composite action
+#    (NEAT-AI-core#1079): it checks the repository out without persisted
+#    credentials, sets up an exact Node, installs one exact markdownlint-cli2
+#    (Issue #639) and runs it against this repository's own config. Those
+#    steps are guarded in core now. The caller must name the action pinned to
+#    a 40-character core commit SHA, like every other action (Issue #100): the
+#    organisation requires SHA-pinned actions, so GitHub refuses to start a
+#    branch-referenced one. Any SHA passes, so moving the family lint forward
+#    is one SHA bump here and needs no change to this check.
+CORE_MARKDOWN_LINT_ACTION='stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint'
+core_action_re='^[[:space:]]+(- )?uses:[[:space:]]*stSoftwareAU/NEAT-AI-core/\.github/actions/markdown-lint@[0-9a-f]{40}([[:space:]]+#.*)?[[:space:]]*$'
+if grep -qE "$core_action_re" "$WORKFLOW"; then
+  ok "markdown lint runs through $CORE_MARKDOWN_LINT_ACTION at a core commit SHA"
 else
-  fail "actions/setup-node is not pinned — branch refs disallowed"
-fi
-
-# 5. markdownlint-cli2 must be installed AND invoked. Two separate checks so
-#    a missing install or a missing run surfaces as a distinct failure.
-install_line="$(grep -nE 'npm[[:space:]]+install[[:space:]].*markdownlint-cli2' "$WORKFLOW" || true)"
-if [[ -n "$install_line" ]]; then
-  ok "markdownlint-cli2 install step present"
-else
-  fail "markdownlint-cli2 install step missing — gate cannot run without the binary"
-fi
-
-# 5b. That install must name an exact version (Issue #639). A bare name, a
-#     dist-tag (`@latest`) or a range (`@^1.2.3`, `@1.2`) all resolve at
-#     install time, so whatever the registry serves at that moment executes on
-#     the runner with the workflow's GITHUB_TOKEN in scope — a hijacked release
-#     runs the instant it is published, with no embargo. Only a full
-#     `<major>.<minor>.<patch>` (optionally with a pre-release / build suffix)
-#     is immutable. This is the `run:` counterpart of the `uses:` SHA-pin rule
-#     above, which never inspects `run:` blocks.
-if [[ -n "$install_line" ]]; then
-  if grep -qE 'markdownlint-cli2@[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?([[:space:]]|$)' <<<"$install_line"; then
-    ok "markdownlint-cli2 install pinned to an exact version"
-  else
-    fail "markdownlint-cli2 install is not pinned to an exact version — use 'npm install -g markdownlint-cli2@<major>.<minor>.<patch>' so a hijacked release cannot execute on the runner (Issue #639)"
-  fi
-fi
-
-if grep -qE '^[[:space:]]+(- )?run:[[:space:]]*markdownlint-cli2' "$WORKFLOW"; then
-  ok "markdownlint-cli2 invoked"
-else
-  fail "markdownlint-cli2 is not invoked — no 'run: markdownlint-cli2' step found"
+  fail "markdown lint does not call NEAT-AI-core's family action at a commit SHA — add a step 'uses: $CORE_MARKDOWN_LINT_ACTION@<40-character core commit SHA>' (NEAT-AI-core#1079)"
 fi
 
 # 6. A lint/checker workflow must gate the PR only — it must NOT trigger on

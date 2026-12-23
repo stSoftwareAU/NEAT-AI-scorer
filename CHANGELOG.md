@@ -113,6 +113,18 @@ section to the released version with its date.
 
 ### Changed
 
+- **Markdown Lint calls NEAT-AI-core's family action (NEAT-AI-core#1079).**
+  `.github/workflows/markdown-lint.yml` keeps its `Markdown Lint` job, triggers,
+  concurrency, permissions, timeout and draft gate, but its checkout, Node setup
+  and pinned `markdownlint-cli2` install and run are now one step,
+  `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint`, pinned to a core
+  commit SHA like every other action (the organisation requires SHA-pinned
+  actions, so moving the family lint forward means moving that SHA), and Node
+  moves from `lts/*` to core's exact patched pin. `.markdownlint-cli2.yaml`
+  still decides what is linted. `scripts/check-markdown-lint-workflow.sh` now
+  requires that step at a 40-character core commit SHA in place of the moved
+  ones; `scripts/check-workflow-action-versions.sh` is unchanged.
+
 - **Ensemble statistics fold allocates per partition, not per record (Issue
   #707).** `EnsembleStats::add_record` reuses one scratch row of member outputs
   instead of building an `m`-element `Vec<f64>` for every record, so each Rayon
