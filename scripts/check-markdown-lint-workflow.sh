@@ -6,8 +6,8 @@
 #   2. Declare an explicit `permissions:` block (least privilege —
 #      `contents: read` is sufficient because markdownlint only reads source).
 #   3. Run the lint through NEAT-AI-core's family composite action,
-#      exactly `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop`
-#      (NEAT-AI-core#1079). The checkout without persisted credentials
+#      `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint`, pinned to a
+#      40-character core commit SHA (NEAT-AI-core#1079). The checkout without persisted credentials
 #      (Issue #384), the exact Node, the exact markdownlint-cli2 install
 #      (Issue #639) and the run itself live in that action now, so they are
 #      checked in core, not here.
@@ -97,15 +97,17 @@ require_readonly_permissions "$WORKFLOW"
 #    (NEAT-AI-core#1079): it checks the repository out without persisted
 #    credentials, sets up an exact Node, installs one exact markdownlint-cli2
 #    (Issue #639) and runs it against this repository's own config. Those
-#    steps are guarded in core now. The caller must name the action exactly,
-#    at `@Develop`: a bump is then one change in core, and core's Develop is
-#    review-protected like any release branch.
-CORE_MARKDOWN_LINT_ACTION='stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@Develop'
-core_action_re='^[[:space:]]+(- )?uses:[[:space:]]*stSoftwareAU/NEAT-AI-core/\.github/actions/markdown-lint@Develop[[:space:]]*(#.*)?$'
+#    steps are guarded in core now. The caller must name the action pinned to
+#    a 40-character core commit SHA, like every other action (Issue #100): the
+#    organisation requires SHA-pinned actions, so GitHub refuses to start a
+#    branch-referenced one. Any SHA passes, so moving the family lint forward
+#    is one SHA bump here and needs no change to this check.
+CORE_MARKDOWN_LINT_ACTION='stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint'
+core_action_re='^[[:space:]]+(- )?uses:[[:space:]]*stSoftwareAU/NEAT-AI-core/\.github/actions/markdown-lint@[0-9a-f]{40}([[:space:]]+#.*)?[[:space:]]*$'
 if grep -qE "$core_action_re" "$WORKFLOW"; then
-  ok "markdown lint runs through $CORE_MARKDOWN_LINT_ACTION"
+  ok "markdown lint runs through $CORE_MARKDOWN_LINT_ACTION at a core commit SHA"
 else
-  fail "markdown lint does not call NEAT-AI-core's family action — add a step 'uses: $CORE_MARKDOWN_LINT_ACTION' (NEAT-AI-core#1079)"
+  fail "markdown lint does not call NEAT-AI-core's family action at a commit SHA — add a step 'uses: $CORE_MARKDOWN_LINT_ACTION@<40-character core commit SHA>' (NEAT-AI-core#1079)"
 fi
 
 # 6. A lint/checker workflow must gate the PR only — it must NOT trigger on
