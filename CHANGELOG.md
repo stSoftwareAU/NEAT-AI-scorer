@@ -113,6 +113,16 @@ section to the released version with its date.
 
 ### Changed
 
+- **Dependabot moves the Markdown lint pin to each core release
+  (NEAT-AI-core#1081).** `.github/dependabot.yml` gains a `github-actions`
+  entry that runs weekly, allowed only NEAT-AI-core, with a seven-day cooldown;
+  the cargo entry is unchanged. The pin's trailing comment now names the core
+  release the SHA is (`v0.47.15`), so Dependabot rewrites the SHA and the
+  comment together instead of someone editing them by hand.
+  `scripts/check-dependabot-config.sh` now also requires that entry, its
+  NEAT-AI-core-only allow list and its cooldown; coverage in
+  `tests/scripts/dependabot_config.bats`.
+
 - **Markdown Lint calls NEAT-AI-core's family action (NEAT-AI-core#1079).**
   `.github/workflows/markdown-lint.yml` keeps its `Markdown Lint` job, triggers,
   concurrency, permissions, timeout and draft gate, but its checkout, Node setup

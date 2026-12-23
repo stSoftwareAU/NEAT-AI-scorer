@@ -4,6 +4,13 @@
 # `cargo-audit.yml` only detects advisories. This config gives the repo its own
 # trigger, so a crate bump no longer waits for unrelated work to ride along.
 # Validated by `scripts/check-dependabot-config.sh` (run from `quality.sh`).
+#
+# The `github-actions` entry keeps the family's shared Markdown lint current
+# (NEAT-AI-core#1081). `.github/workflows/markdown-lint.yml` pins NEAT-AI-core's
+# lint action to a core commit SHA with the core release that SHA is in a
+# trailing comment; the updater rewrites both when core publishes a newer
+# release. It is allowed only NEAT-AI-core, so the other actions keep their
+# existing pins.
 version: 2
 updates:
   - package-ecosystem: "cargo"
@@ -20,3 +27,20 @@ updates:
       # `scripts/family-pins.sh` (family-sync job) owns this release-tag pin
       # (Issue #630); a second bumper would race it.
       - dependency-name: "neat-core"
+
+  - package-ecosystem: "github-actions"
+    # `/` is where the updater looks for `.github/workflows/`.
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    allow:
+      - dependency-name: "stSoftwareAU/NEAT-AI-core*"
+    # Wait seven days before proposing a newer release; Dependabot ignores the
+    # cooldown for security updates.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "ci"

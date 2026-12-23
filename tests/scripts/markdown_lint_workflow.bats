@@ -47,7 +47,7 @@ jobs:
   markdownlint:
     runs-on: ubuntu-latest
     steps:
-      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # NEAT-AI-core Develop 2026-12-23
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # v0.47.15
 EOF
 }
 
@@ -175,7 +175,7 @@ path = sys.argv[1]
 with open(path) as fh:
     text = fh.read()
 text = text.replace(
-    "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # NEAT-AI-core Develop 2026-12-23\n",
+    "      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # v0.47.15\n",
     "      - uses: actions/checkout@v5\n"
     "      - name: Install markdownlint-cli2\n"
     "        run: npm install -g markdownlint-cli2@0.23.3\n"
@@ -206,10 +206,10 @@ PY
 # Any 40-character SHA passes, with or without its trailing comment, so a later
 # bump of the pin needs no change to the check.
 @test "passes when core's action is pinned to any 40-character SHA (NEAT-AI-core#1079)" {
-  for pin in "1111111111111111111111111111111111111111 # NEAT-AI-core Develop 2027-01-01" \
+  for pin in "1111111111111111111111111111111111111111 # v0.48.0" \
     "0123456789abcdef0123456789abcdef01234567"; do
     write_markdown_lint_workflow "$TMP_WF/markdown-lint.yml"
-    sed -i.bak "s|markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # NEAT-AI-core Develop 2026-12-23|markdown-lint@${pin}|" "$TMP_WF/markdown-lint.yml"
+    sed -i.bak "s|markdown-lint@ed07dd6049a9a8a080e7cbf712a879c1082f6478 # v0.47.15|markdown-lint@${pin}|" "$TMP_WF/markdown-lint.yml"
     run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/markdown-lint.yml"
     [ "$status" -eq 0 ]
     [[ "$output" == *"runs through stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint at a core commit SHA"* ]]

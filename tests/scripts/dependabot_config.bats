@@ -33,6 +33,14 @@ updates:
       default-days: 7
     ignore:
       - dependency-name: "neat-core"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    allow:
+      - dependency-name: "stSoftwareAU/NEAT-AI-core*"
+    cooldown:
+      default-days: 7
 EOF
 }
 
@@ -44,14 +52,14 @@ run_check() {
   write_config
   run_check
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 6 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
   [[ "$output" != *"FAIL"* ]]
 }
 
 @test "real repository dependabot config satisfies every rule" {
   run "$SCRIPT_UNDER_TEST"
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 6 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
 }
 
 @test "accepts a daily schedule, single quotes, comments and sibling ecosystems" {
@@ -63,6 +71,10 @@ updates:
     directory: '/'
     schedule:
       interval: 'monthly'
+    allow:
+      - dependency-name: 'stSoftwareAU/NEAT-AI-core*'
+    cooldown:
+      default-days: 14
   - package-ecosystem: 'cargo'  # workspace root holds Cargo.lock
     directory: '/'
     schedule:
@@ -75,7 +87,7 @@ updates:
 EOF
   run_check
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 6 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
 }
 
 @test "accepts a directories list that includes the workspace root" {
@@ -165,6 +177,40 @@ EOF
   [[ "$output" == *"FAIL"*"neat-core"* ]]
 }
 
+@test "fails when there is no github-actions entry (NEAT-AI-core#1081)" {
+  write_config
+  sed -i '/github-actions/,$d' "$CONFIG"
+  run_check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAIL"*"github-actions entry"* ]]
+}
+
+@test "fails when the github-actions entry may move every action (NEAT-AI-core#1081)" {
+  write_config
+  sed -i '/allow:/d; /NEAT-AI-core/d' "$CONFIG"
+  run_check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAIL"*"allow list"* ]]
+}
+
+@test "fails when the github-actions entry also allows another action (NEAT-AI-core#1081)" {
+  write_config
+  sed -i 's|      - dependency-name: "stSoftwareAU/NEAT-AI-core\*"|&\n      - dependency-name: "actions/*"|' "$CONFIG"
+  grep -q 'actions/\*' "$CONFIG"
+  run_check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAIL"*"allow list"* ]]
+}
+
+@test "fails when the github-actions cooldown is shorter than seven days (NEAT-AI-core#1081)" {
+  write_config
+  sed -i '$s/default-days: 7/default-days: 3/' "$CONFIG"
+  run_check
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"FAIL"*"github-actions cooldown"* ]]
+  ! grep -q '^FAIL.*cargo cooldown' <<<"$output"
+}
+
 @test "reports every violation rather than stopping at the first" {
   cat >"$CONFIG" <<'EOF'
 version: 2
@@ -176,7 +222,7 @@ updates:
 EOF
   run_check
   [ "$status" -ne 0 ]
-  [ "$(grep -c '^FAIL ' <<<"$output")" -eq 3 ]
+  [ "$(grep -c '^FAIL ' <<<"$output")" -eq 5 ]
 }
 
 @test "rejects a missing config file" {

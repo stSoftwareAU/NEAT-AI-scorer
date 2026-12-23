@@ -100,8 +100,9 @@ require_readonly_permissions "$WORKFLOW"
 #    steps are guarded in core now. The caller must name the action pinned to
 #    a 40-character core commit SHA, like every other action (Issue #100): the
 #    organisation requires SHA-pinned actions, so GitHub refuses to start a
-#    branch-referenced one. Any SHA passes, so moving the family lint forward
-#    is one SHA bump here and needs no change to this check.
+#    branch-referenced one. Any SHA passes, so when Dependabot moves the pin
+#    and its `# vX.Y.Z` comment to a new core release (NEAT-AI-core#1081)
+#    this check needs no change.
 CORE_MARKDOWN_LINT_ACTION='stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint'
 core_action_re='^[[:space:]]+(- )?uses:[[:space:]]*stSoftwareAU/NEAT-AI-core/\.github/actions/markdown-lint@[0-9a-f]{40}([[:space:]]+#.*)?[[:space:]]*$'
 if grep -qE "$core_action_re" "$WORKFLOW"; then
