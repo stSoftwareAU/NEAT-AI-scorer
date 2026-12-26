@@ -132,13 +132,14 @@ section to the released version with its date.
   score in the ninth significant digit. No scorer code changed.
 
 - **Dependabot moves the Markdown lint pin to each core release
-  (NEAT-AI-core#1081).** `.github/dependabot.yml` gains a `github-actions`
-  entry that runs weekly, allowed only NEAT-AI-core, with a seven-day cooldown;
-  the cargo entry is unchanged. The pin's trailing comment now names the core
-  release the SHA is (`v0.47.15`), so Dependabot rewrites the SHA and the
-  comment together instead of someone editing them by hand.
-  `scripts/check-dependabot-config.sh` now also requires that entry, its
-  NEAT-AI-core-only allow list and its cooldown; coverage in
+  (NEAT-AI-core#1081).** `.github/dependabot.yml` gains a `github-actions` entry
+  that runs weekly, allowed only NEAT-AI-core, with no cooldown for
+  `stSoftwareAU` modules (NEAT-AI-Backpropagation#261); the cargo entry is
+  unchanged. The pin's trailing comment now names the core release the SHA is
+  (`v0.47.15`), so Dependabot rewrites the SHA and the comment together instead
+  of someone editing them by hand. `scripts/check-dependabot-config.sh` now also
+  requires that entry, its NEAT-AI-core-only allow list, its cooldown and the
+  `stSoftwareAU/*` exemption; coverage in
   `tests/scripts/dependabot_config.bats`.
 
 - **Markdown Lint calls NEAT-AI-core's family action (NEAT-AI-core#1079).**

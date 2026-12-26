@@ -41,6 +41,8 @@ updates:
       - dependency-name: "stSoftwareAU/NEAT-AI-core*"
     cooldown:
       default-days: 7
+      exclude:
+        - "stSoftwareAU/*"
 EOF
 }
 
@@ -52,14 +54,14 @@ run_check() {
   write_config
   run_check
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 9 ]
   [[ "$output" != *"FAIL"* ]]
 }
 
 @test "real repository dependabot config satisfies every rule" {
   run "$SCRIPT_UNDER_TEST"
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 9 ]
 }
 
 @test "accepts a daily schedule, single quotes, comments and sibling ecosystems" {
@@ -75,6 +77,8 @@ updates:
       - dependency-name: 'stSoftwareAU/NEAT-AI-core*'
     cooldown:
       default-days: 14
+      exclude:
+        - 'stSoftwareAU/*'
   - package-ecosystem: 'cargo'  # workspace root holds Cargo.lock
     directory: '/'
     schedule:
@@ -87,7 +91,7 @@ updates:
 EOF
   run_check
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 9 ]
 }
 
 @test "accepts a directories list that includes the workspace root" {
@@ -204,11 +208,20 @@ EOF
 
 @test "fails when the github-actions cooldown is shorter than seven days (NEAT-AI-core#1081)" {
   write_config
-  sed -i '$s/default-days: 7/default-days: 3/' "$CONFIG"
+  sed -i '/github-actions/,$s/default-days: 7/default-days: 3/' "$CONFIG"
   run_check
   [ "$status" -ne 0 ]
   [[ "$output" == *"FAIL"*"github-actions cooldown"* ]]
   ! grep -q '^FAIL.*cargo cooldown' <<<"$output"
+}
+
+@test "fails when our own modules are not exempt from the github-actions cooldown (NEAT-AI-Backpropagation#261)" {
+  write_config
+  sed -i '/exclude:/,$d' "$CONFIG"
+  run_check
+  [ "$status" -ne 0 ]
+  [ "$(grep -c '^FAIL ' <<<"$output")" -eq 1 ]
+  [[ "$output" == *"FAIL"*"stSoftwareAU/*"* ]]
 }
 
 @test "reports every violation rather than stopping at the first" {
@@ -222,7 +235,7 @@ updates:
 EOF
   run_check
   [ "$status" -ne 0 ]
-  [ "$(grep -c '^FAIL ' <<<"$output")" -eq 5 ]
+  [ "$(grep -c '^FAIL ' <<<"$output")" -eq 6 ]
 }
 
 @test "rejects a missing config file" {

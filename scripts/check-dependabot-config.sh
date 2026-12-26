@@ -23,6 +23,9 @@
 #      (NEAT-AI-core#1081). It moves the Markdown lint pin, whose trailing
 #      comment names the core release its SHA is, to each new core release;
 #      the allow list keeps every other action on its existing pin.
+#   8. Exclude `stSoftwareAU/*` from that cooldown: our own modules have none,
+#      because a new release is how a fix reaches this repository
+#      (NEAT-AI-Backpropagation#261).
 #
 # Takes an optional `--config PATH` so BATS tests can exercise fixtures.
 set -euo pipefail
@@ -195,6 +198,10 @@ report(bool(actions_cooldown) and actions_cooldown[0].isdigit()
        f"{actions_cooldown[0] if actions_cooldown else ''}",
        "github-actions cooldown default-days must be >= 7 (Semgrep "
        "dependabot-missing-cooldown)")
+report("stSoftwareAU/*" in values(actions_entry, "cooldown.exclude[]"),
+       "github-actions cooldown excludes stSoftwareAU/*",
+       "github-actions cooldown must exclude \"stSoftwareAU/*\" — our own "
+       "modules have no cooldown (NEAT-AI-Backpropagation#261)")
 
 cargo = [p for p in parsed if "cargo" in values(p, "package-ecosystem")]
 if not cargo:

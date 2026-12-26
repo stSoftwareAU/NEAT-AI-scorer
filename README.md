@@ -1873,9 +1873,10 @@ gives the repo its own bump trigger:
 - **`neat-core` is ignored.** `scripts/family-pins.sh` owns that release-tag
   pin ([neat-core release pin](#neat-core-release-pin-issue-630)).
 - **The Markdown lint pin follows core releases.** A weekly `github-actions`
-  run, allowed only `stSoftwareAU/NEAT-AI-core*` and with the same seven-day
-  cooldown, moves `markdown-lint.yml`'s core SHA and its `# vX.Y.Z` comment to
-  each new core release (NEAT-AI-core#1081).
+  run, allowed only `stSoftwareAU/NEAT-AI-core*` and with no cooldown for
+  `stSoftwareAU` modules (NEAT-AI-Backpropagation#261), moves
+  `markdown-lint.yml`'s core SHA and its `# vX.Y.Z` comment to each new core
+  release (NEAT-AI-core#1081).
 
 Security updates also need the repository's *Dependabot security updates*
 setting turned on; that is a maintainer action in the GitHub UI.
@@ -1885,7 +1886,7 @@ setting turned on; that is a maintainer action in the GitHub UI.
 `tests/scripts/dependabot_config.bats`) fails the gate if the config loses
 the cargo entry, the root directory, a daily/weekly schedule, the cooldown or
 the `neat-core` ignore, or the `github-actions` entry, its NEAT-AI-core-only
-allow list or its cooldown.
+allow list, its cooldown or the `stSoftwareAU/*` exemption from it.
 
 ```mermaid
 flowchart LR
@@ -1893,7 +1894,7 @@ flowchart LR
     ADV --> DSU[Dependabot security update]
     DSU -->|no cooldown| PR[bump PR runs ci.yml]
     WK[weekly schedule] --> DVU[Dependabot version update]
-    DVU -->|cooldown 7 days| PR
+    DVU -->|cooldown 7 days, none for stSoftwareAU| PR
     AUD -->|maintainer| EM["bump-deps.sh --quarantine-hours 0"]
     EM --> PR
     FP[family-pins.sh] -->|neat-core only| PR
