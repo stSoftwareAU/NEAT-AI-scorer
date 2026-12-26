@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Run Semgrep
-        run: semgrep ci --config p/default
+        run: semgrep ci --config p/default --no-suppress-errors
 EOF
 }
 
@@ -102,7 +102,7 @@ EOF
   [ "$status" -eq 0 ]
   # Issue #360: prove every rule was individually evaluated and passed via the
   # machine-checkable "OK   " marker rather than pinning informational wording.
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 7 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
 }
 
 @test "passes on the semgrep/semgrep-action fixture" {
@@ -217,6 +217,14 @@ EOF
   [[ "$output" == *"no explicit --config"* ]]
 }
 
+@test "fails when semgrep ci does not pass --no-suppress-errors" {
+  write_container_workflow "$TMP_WF/semgrep.yml"
+  sed -i.bak 's| --no-suppress-errors||' "$TMP_WF/semgrep.yml"
+  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"lacks '--no-suppress-errors'"* ]]
+}
+
 @test "fails when semgrep ci --config is given SEMGREP_APP_TOKEN" {
   write_container_workflow "$TMP_WF/semgrep.yml"
   # The run step is the last line, so the env block lands on it.
@@ -271,7 +279,7 @@ EOF
   write_tagged_container_workflow "$TMP_WF/semgrep.yml"
   run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 7 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
   [[ "$output" == *"release tag 1.86.0"* ]]
   [[ "$output" != *"WARN"* ]]
 }
@@ -280,7 +288,7 @@ EOF
   write_container_workflow "$TMP_WF/semgrep.yml"
   run --separate-stderr "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 7 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
   [[ "$stderr" == *"WARN"* ]]
   [[ "$stderr" == *"no release tag"* ]]
 }

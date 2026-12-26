@@ -2195,7 +2195,9 @@ Issue #47) runs the official `semgrep/semgrep` container — pinned by
 `sha256:` digest (Issue #102) — on every pull request against any branch.
 The container path is the functional equivalent of the
 `semgrep/semgrep-action` GitHub Action. It is given no `SEMGREP_APP_TOKEN`:
-`semgrep ci` refuses `--config` when that token is set. The workflow is validated by
+`semgrep ci` refuses `--config` when that token is set. It passes
+`--no-suppress-errors`, so a scan that crashes fails the check instead of
+passing it. The workflow is validated by
 `scripts/check-semgrep-workflow.sh` (invoked from `quality.sh`) and
 covered end-to-end by `tests/scripts/semgrep_workflow.bats`.
 
