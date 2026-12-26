@@ -15,6 +15,16 @@ section to the released version with its date.
 
 ## [Unreleased]
 
+### Security
+
+- **The bot jobs' scripts no longer run beside the push credential.** Auto
+  Format, Family Sync and Version Increment run their scripts in a read-only
+  job without secrets and hand a patch to a `commit` job, which pushes through
+  the shared `push-with-app-token` action. The base64 form of the credential is
+  masked, CI installs a hash-pinned codespell, `SEMGREP_APP_TOKEN` (which makes
+  `semgrep ci` refuse `--config`) is gone, and crates.io versions the lock sync
+  newly locks are held for 24 hours.
+
 ### Added
 
 - **Weighted MSE — `--output-weights W1,W2,...`.** `--cost MSE` / `--cost RMSE`

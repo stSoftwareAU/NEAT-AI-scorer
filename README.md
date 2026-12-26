@@ -1918,7 +1918,9 @@ PRs also run an auto-format / housekeeping job
 (`.github/workflows/auto-format.yml`, Issues #19 and #542). The job runs
 `cargo fmt --all` and then `cargo update -p neat-core` so `Cargo.lock`
 tracks the pinned NEAT-AI-core release tag (workers otherwise rewrite the lock
-on every `cargo build` and `model_fetch` resets it); the pin itself is moved by
+on every `cargo build` and `model_fetch` resets it). A crates.io version that
+newly locks is held to one at least 24 hours old by
+`scripts/family-pins.sh --hold-fresh`. The pin itself is moved by
 the `family-sync` job, not here (Issue #630). If the
 working tree changes, the fix is committed with a deterministic message and
 pushed back. When there are no changes the commit step is skipped, so
@@ -1961,8 +1963,7 @@ The App requires an organisation admin to create it and store two secrets:
 | `ACTIONS_PUSH_APP_PRIVATE_KEY`  | The App's PEM private key                     |
 
 Install the App on this repository only, with the `Contents: Read and write`
-repository permission. Until both secrets exist the job-level
-`PUSH_APP_CONFIGURED` flag is `false`, the mint step is skipped, and the push
+repository permission. Until both secrets exist the mint step is skipped, and the push
 falls back to `secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN` — so the
 workflows keep working unchanged in the meantime. A fine-grained PAT limited
 to this single repository, stored as `ACTIONS_PUSH`, is the lower-effort
@@ -1972,35 +1973,29 @@ alternative to the App. The policy is validated by
 
 #### Hardened PAT-bearing push steps (Issue #497)
 
-Both bot-push jobs execute scripts checked out from the **PR head branch**
-before the step that holds the org-level `ACTIONS_PUSH` PAT in its
-environment. Within a single job the earlier, attacker-editable step can
-poison the later one — append a `PATH` override to `$GITHUB_ENV` so `git`
-resolves to a planted binary, or write a `.git/hooks/pre-commit` that runs
-with `$GH_PAT` in scope. The fork guard keeps forks out, so the reachable
-population is same-repo branch pushers; that is still an escalation from
-single-repo write access to the PAT's full organisation scope.
+The bot jobs execute scripts checked out from the **PR head branch**, and
+`family-sync` runs ones fetched from NEAT-AI-core moments earlier. In one job
+with the push credential, such a script can poison the later push step: append
+a `PATH` override to `$GITHUB_ENV` so `git` resolves to a planted binary, or
+write a `.git/hooks/pre-commit` that runs with `$GH_PAT` in scope.
+
+So the scripts and the credential never share a job:
 
 ```mermaid
 flowchart LR
-    A[PR-head script step] -->|PATH override / planted hook| B[push step holding $GH_PAT]
-    B --> C[org PAT exfiltrated]
-    D["GIT=/usr/bin/git, BASE64=/usr/bin/base64"] -->|absolute paths| E[push step]
-    F["-c core.hooksPath=/dev/null"] -->|hooks disabled| E
-    G[no ./scripts in the PAT step] -->|no PR-head code beside the PAT| E
-    E --> H[PAT stays in the step]
+    A["script job<br/>contents: read, no secret"] -->|change.patch artifact| B["commit job<br/>holds the push credential"]
+    B -->|"git apply --include=&lt;paths&gt;"| C[commit, rebase, push]
 ```
 
-Each push step therefore pins `GIT=/usr/bin/git` and `BASE64=/usr/bin/base64`
-(`base64` is piped `$GH_PAT` on stdin when the auth header is built, so it is
-the same hijack vector as `git`), passes `-c core.hooksPath=/dev/null` on every
-git invocation, and resolves the commit message in an earlier step so no
-repository script runs alongside `$GH_PAT`.
-This is defence in depth, not a closed window — the durable fix is to scope
-the credential itself, which Issue #498 does above: once the App secrets are
-in place the credential in `$GH_PAT` is a repo-scoped token that expires
-within the hour, so exfiltrating it no longer reaches other organisation
-repositories. The hardening is validated by
+The script job uploads its change as a patch. The `commit` job checks out the
+commit that patch was made from, applies only the parts under the paths it
+names, runs no repository script, and pushes.
+
+The push step keeps its own hardening: it pins `GIT=/usr/bin/git` and
+`BASE64=/usr/bin/base64` (`base64` is piped `$GH_PAT` on stdin when the auth
+header is built), passes `-c core.hooksPath=/dev/null` on every git
+invocation, and masks the base64 form of the credential, which GitHub does not
+mask by itself. All of it is validated by
 `scripts/check-push-step-hardening.sh` (invoked from `quality.sh` and from the
 CI `bats` suite) and covered by `tests/scripts/push_step_hardening.bats`.
 
@@ -2029,6 +2024,7 @@ flowchart LR
 | `branch`          | PR head ref to push `HEAD` to                                 |
 | `commit-message`  | Commit message, resolved by an earlier step                   |
 | `paths`           | Newline-separated paths to stage; empty means `commit -am`    |
+| `patch-artifact`  | Artifact holding the `change.patch` to commit under `paths`   |
 | `rebase`          | `'true'` rebases onto the remote head before pushing          |
 | `app-client-id`   | `ACTIONS_PUSH_APP_CLIENT_ID`; empty skips the mint step       |
 | `app-private-key` | `ACTIONS_PUSH_APP_PRIVATE_KEY`                                |
@@ -2036,8 +2032,7 @@ flowchart LR
 
 A composite action cannot read the `secrets` context, so the caller supplies
 the App credentials and the fallback chain; the action decides for itself
-whether the App is configured (both credential inputs non-empty), which
-replaces the job-level `PUSH_APP_CONFIGURED` flag. Both guards follow the
+whether the App is configured (both credential inputs non-empty). Both guards follow the
 logic to its new home: `check-push-step-hardening.sh` validates the action's
 push step and accepts a workflow that delegates to it, while
 `check-bot-push-token.sh` validates the mint step there and holds a delegating
@@ -2046,39 +2041,12 @@ workflow to the one rule that stays its own — handing the action a
 that neither hardens a push step of its own nor delegates still fails the
 gate, so an unvalidated push path is never reported green.
 
-Wiring the three workflows to the action is a maintainer step: the automation
-worker's credentials carry no `workflow` OAuth scope, so it cannot modify
-anything under [`.github/workflows/`](./.github/workflows) (see
-[Human escalation](./CONTRIBUTING.md#human-escalation)). Each call site
-replaces its `Mint repo-scoped push token` and `Commit and push …` steps with:
-
-```yaml
-      - name: Commit and push
-        if: steps.<detect-step>.outputs.changed == 'true'
-        uses: ./.github/actions/push-with-app-token
-        with:
-          branch: ${{ github.event.pull_request.head.ref }}
-          commit-message: <the message this job commits>
-          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
-          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-```
-
-`family-sync.yml` additionally passes its four staged `paths` and
-`rebase: "true"`; `version-increment.yml` passes
-`paths: rust_scorer/Cargo.toml`. The action is covered by
-`tests/scripts/push_step_hardening.bats` and
-`tests/scripts/bot_push_token.bats`.
-
-Issue #656 readies the last guard for that wiring:
-`scripts/check-family-sync-workflow.sh` now accepts a delegated push. Its
+`scripts/check-family-sync-workflow.sh` reads the same delegated push: its
 rebase rule is satisfied by `rebase: "true"` on the step that `uses` the
 action, and its staging rule by that step's `paths:` listing both
 `rust_scorer/Cargo.toml` and `Cargo.lock`. A key on any other step does not
-count, and a `paths:` that drops a file — or an empty one, which falls back to
-`commit -am` — still fails. The exact per-workflow replacement is recorded in
-[`docs/archive/pr-summaries/pr-summary-656.md`](./docs/archive/pr-summaries/pr-summary-656.md)
-for the maintainer to apply.
+count. The action is covered by `tests/scripts/push_step_hardening.bats` and
+`tests/scripts/bot_push_token.bats`.
 
 Advisory scanning has exactly two homes, and they do not overlap. **PR time:**
 `ci.yml` fires on `pull_request` and calls the reusable `security.yml`, whose
@@ -2226,9 +2194,8 @@ A standalone Semgrep SAST workflow (`.github/workflows/semgrep.yml`,
 Issue #47) runs the official `semgrep/semgrep` container — pinned by
 `sha256:` digest (Issue #102) — on every pull request against any branch.
 The container path is the functional equivalent of the
-`semgrep/semgrep-action` GitHub Action; both consume
-`SEMGREP_APP_TOKEN` from repo secrets and execute
-`semgrep ci --config p/default`. The workflow is validated by
+`semgrep/semgrep-action` GitHub Action. It is given no `SEMGREP_APP_TOKEN`:
+`semgrep ci` refuses `--config` when that token is set. The workflow is validated by
 `scripts/check-semgrep-workflow.sh` (invoked from `quality.sh`) and
 covered end-to-end by `tests/scripts/semgrep_workflow.bats`.
 
@@ -2280,8 +2247,8 @@ release (NEAT-AI-core#1081).
 
 `.github/CODEOWNERS` designates the `@stSoftwareAU/developers` maintainers
 team as the owner of the repository, with explicit rules over `.github/` and
-`.github/workflows/`. The workflow directory is **privileged**: `semgrep.yml`
-runs with a non-`GITHUB_TOKEN` secret (`SEMGREP_APP_TOKEN`), so an unreviewed
+`.github/workflows/`. The workflow directory is **privileged**: `auto-format.yml`
+and its siblings hold a non-`GITHUB_TOKEN` secret (`ACTIONS_PUSH`), so an unreviewed
 edit there could exfiltrate that secret or weaken a security gate. When a
 branch-protection rule on `Develop` requires owner review, GitHub auto-requests
 a maintainer's review on any change a CODEOWNERS rule matches — closing the
