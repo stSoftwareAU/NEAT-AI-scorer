@@ -113,6 +113,14 @@ section to the released version with its date.
 
 ### Changed
 
+- **`neat-core` pin v0.47.16 → v0.47.17: every cost and every aggregate scores
+  on the record-interleaved kernel (NEAT-AI-core#1082).** Only `MSE`/`RMSE` on
+  creatures without aggregates used that kernel before. Forward-only creatures
+  with `MINIMUM`, `MAXIMUM` or `IF` neurons, the other costs and
+  `--output-weights` now use it too. Scores are unchanged, except that
+  `--output-weights` now rounds exactly as plain `MSE` does, which moves its
+  score in the ninth significant digit. No scorer code changed.
+
 - **Dependabot moves the Markdown lint pin to each core release
   (NEAT-AI-core#1081).** `.github/dependabot.yml` gains a `github-actions`
   entry that runs weekly, allowed only NEAT-AI-core, with a seven-day cooldown;
