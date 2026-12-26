@@ -18,8 +18,8 @@
 *                       @stSoftwareAU/developers
 
 # CI / workflow changes require a maintainer review. The workflow directory is
-# privileged: `semgrep.yml` runs with a non-GITHUB_TOKEN secret
-# (`SEMGREP_APP_TOKEN`), so an unreviewed edit here could exfiltrate a secret
+# privileged: `auto-format.yml` and its siblings hold a non-GITHUB_TOKEN secret
+# (`ACTIONS_PUSH`), so an unreviewed edit here could exfiltrate a secret
 # or weaken a security gate. Covering the whole `.github/` tree also protects
 # this CODEOWNERS file itself and the issue templates.
 /.github/               @stSoftwareAU/developers

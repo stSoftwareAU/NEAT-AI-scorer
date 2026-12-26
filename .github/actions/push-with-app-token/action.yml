@@ -12,7 +12,10 @@
 # PATH override cannot redirect them (`base64` is piped $GH_PAT on stdin when the
 # auth header is built); every git invocation disables repository hooks, so a
 # planted `.git/hooks/pre-commit` never runs with $GH_PAT in scope; and no
-# repository script is executed beside the credential. Enforced by
+# repository script is executed beside the credential. The scripts themselves
+# run in an earlier job without the credential, which hands its change over as
+# a patch (`patch-artifact`). The base64 form of the credential is masked:
+# GitHub masks only the token itself. Enforced by
 # `scripts/check-push-step-hardening.sh`.
 name: Push with App token
 description: >-
@@ -34,6 +37,13 @@ inputs:
       Newline-separated paths to stage (`git add -A -- <paths>`, so a file
       recreated as untracked is staged too). Empty stages every tracked
       modification instead (`git commit -am`).
+    required: false
+    default: ""
+  patch-artifact:
+    description: >-
+      Name of an artifact holding one `change.patch`, made by the job that ran
+      the scripts. Only the parts of it under `paths` are applied and
+      committed, and none of it is run. Empty commits the working tree.
     required: false
     default: ""
   rebase:
@@ -62,6 +72,13 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Fetch the patch to commit
+      if: inputs.patch-artifact != ''
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+      with:
+        name: ${{ inputs.patch-artifact }}
+        path: ${{ runner.temp }}/${{ inputs.patch-artifact }}
+
     # Mint a short-lived installation token scoped to `contents: write` on THIS
     # repository only (Issue #498). It expires within the hour and this action's
     # post step revokes it, so a token that leaks reaches nothing beyond this
@@ -90,6 +107,7 @@ runs:
         PR_HEAD_REF: ${{ inputs.branch }}
         COMMIT_MESSAGE: ${{ inputs.commit-message }}
         STAGE_PATHS: ${{ inputs.paths }}
+        PATCH_FILE: ${{ inputs.patch-artifact != '' && format('{0}/{1}/change.patch', runner.temp, inputs.patch-artifact) || '' }}
         REBASE: ${{ inputs.rebase }}
         GH_PAT: ${{ steps.push-token.outputs.token || inputs.fallback-token }}
       run: |
@@ -103,7 +121,14 @@ runs:
           [ -n "$stage_path" ] || continue
           stage_paths+=("$stage_path")
         done <<<"$STAGE_PATHS"
-        if [ "${#stage_paths[@]}" -eq 0 ]; then
+        if [ -n "$PATCH_FILE" ]; then
+          if [ "${#stage_paths[@]}" -eq 0 ]; then
+            echo "::error::a patch needs 'paths' naming what it may change"
+            exit 1
+          fi
+          "$GIT" -c core.hooksPath=/dev/null apply --index "${stage_paths[@]/#/--include=}" "$PATCH_FILE"
+          "$GIT" -c core.hooksPath=/dev/null commit -m "$COMMIT_MESSAGE"
+        elif [ "${#stage_paths[@]}" -eq 0 ]; then
           "$GIT" -c core.hooksPath=/dev/null commit -am "$COMMIT_MESSAGE"
         else
           # `-A` so a file recreated as untracked is staged too, and explicit
@@ -111,7 +136,10 @@ runs:
           "$GIT" -c core.hooksPath=/dev/null add -A -- "${stage_paths[@]}"
           "$GIT" -c core.hooksPath=/dev/null commit -m "$COMMIT_MESSAGE"
         fi
-        AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_PAT" | "$BASE64" -w0)"
+        # GitHub masks the token itself, not its base64 form.
+        AUTH_B64="$(printf 'x-access-token:%s' "$GH_PAT" | "$BASE64" -w0)"
+        echo "::add-mask::${AUTH_B64}"
+        AUTH_HEADER="AUTHORIZATION: basic ${AUTH_B64}"
         if [ "$REBASE" = "true" ]; then
           "$GIT" -c core.hooksPath=/dev/null \
             -c http.https://github.com/.extraheader="$AUTH_HEADER" \
