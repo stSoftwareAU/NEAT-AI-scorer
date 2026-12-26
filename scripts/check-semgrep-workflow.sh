@@ -16,6 +16,8 @@
 # Either form must:
 #   * Trigger on `pull_request` so PRs are scanned before merge.
 #   * Declare an explicit `permissions:` block (least privilege).
+#   * On the container path, pass `--no-suppress-errors` to `semgrep ci`, which
+#     otherwise exits 0 when Semgrep itself fails, so a crashed scan would pass.
 #   * On the container path, keep `SEMGREP_APP_TOKEN` out of scope:
 #     `semgrep ci` refuses `--config` when it is set. The action path reads its
 #     rules from the Semgrep app, so it must pass the token from repo secrets.
@@ -133,6 +135,13 @@ if [[ -n "$container_line" ]]; then
     ok "semgrep invocation has explicit --config <ruleset>"
   else
     fail "semgrep invocation has no explicit --config <ruleset>"
+  fi
+  # `semgrep ci` exits 0 by default when Semgrep itself fails (NEAT-AI#4425).
+  if grep -vE '^[[:space:]]*#' "$WORKFLOW" | grep -E 'semgrep[[:space:]]+ci\b' \
+    | grep -qvE -- '--no-suppress-errors([[:space:]"'"'"']|$)'; then
+    fail "'semgrep ci' lacks '--no-suppress-errors', so a crashed scan would pass"
+  else
+    ok "a crashed scan fails the job"
   fi
 fi
 

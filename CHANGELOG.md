@@ -17,6 +17,9 @@ section to the released version with its date.
 
 ### Security
 
+- **A crashed Semgrep scan now fails its check (NEAT-AI#4425).** `semgrep ci`
+  exits 0 by default when Semgrep itself fails, so the check could pass without a
+  completed scan. `semgrep.yml` now passes `--no-suppress-errors`.
 - **The bot jobs' scripts no longer run beside the push credential.** Auto
   Format, Family Sync and Version Increment run their scripts in a read-only
   job without secrets and hand a patch to a `commit` job, which pushes through
