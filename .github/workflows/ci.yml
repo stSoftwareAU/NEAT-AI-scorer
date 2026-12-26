@@ -325,7 +325,8 @@ jobs:
       # Issue #22 and the README "Spell check" section. Invoke the same
       # script contributors run locally.
       - name: Install codespell
-        run: pip install --user codespell
+        # Hash-pinned: pip refuses any artefact whose SHA-256 does not match.
+        run: pip install --user --require-hashes -r .github/requirements/codespell-requirements.txt
 
       - name: Run codespell preflight
         run: ./scripts/spell-check.sh

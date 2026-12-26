@@ -36,7 +36,9 @@ jobs:
           BASE64=/usr/bin/base64
           "$GIT" -c core.hooksPath=/dev/null config user.name "bot"
           "$GIT" -c core.hooksPath=/dev/null commit -am "msg"
-          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x:%s' "$GH_PAT" | "$BASE64" -w0)"
+          AUTH_B64="$(printf 'x:%s' "$GH_PAT" | "$BASE64" -w0)"
+          echo "::add-mask::${AUTH_B64}"
+          AUTH_HEADER="AUTHORIZATION: basic ${AUTH_B64}"
           "$GIT" -c core.hooksPath=/dev/null \
             -c http.https://github.com/.extraheader="$AUTH_HEADER" \
             push origin "HEAD:$PR_HEAD_REF"
@@ -187,27 +189,52 @@ EOF
 # Issue #641: the mint-and-push block has one home — the shared composite
 # action — so a caller that delegates to it holds no PAT of its own and has
 # nothing to harden locally.
-@test "passes a workflow that delegates its push to the shared hardened action" {
+write_delegating_workflow() {
   cat >"$TMP_WF/wf.yml" <<'EOF'
 name: Example
 jobs:
-  push:
+  format:
     steps:
       - name: Run PR-head code
         run: |
           set -euo pipefail
           ./scripts/auto-format.sh --check-changes
+  commit:
+    needs: format
+    steps:
       - name: Commit and push
         uses: ./.github/actions/push-with-app-token
         with:
           branch: main
           commit-message: msg
+          patch-artifact: format
           fallback-token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
 EOF
+}
+
+@test "passes a workflow that delegates its push to the shared hardened action" {
+  write_delegating_workflow
   run "$CHECK" --workflow "$TMP_WF/wf.yml"
   [ "$status" -eq 0 ]
   [[ "$output" == *"delegates"* ]]
   [[ "$output" != *"FAIL"* ]]
+}
+
+# Without a patch the change can only come from scripts run in the same job.
+@test "fails when a delegating step takes no patch from another job" {
+  write_delegating_workflow
+  sed -i.bak '/patch-artifact:/d' "$TMP_WF/wf.yml"
+  run "$CHECK" --workflow "$TMP_WF/wf.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"patch-artifact"* ]]
+}
+
+@test "fails when the base64 form of the PAT is not masked" {
+  write_hardened_workflow
+  sed -i.bak '/add-mask/d' "$TMP_WF/wf.yml"
+  run "$CHECK" --workflow "$TMP_WF/wf.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not masked"* ]]
 }
 
 # The delegated block still has to be hardened where it now lives: a poisoned

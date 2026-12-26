@@ -33,8 +33,8 @@ write_container_workflow() {
 name: Semgrep
 
 # Semgrep SAST scanning. We use the official semgrep/semgrep container as
-# the equivalent of the semgrep/semgrep-action GitHub Action — both consume
-# SEMGREP_APP_TOKEN and run \`semgrep ci\`. The container path is upstream's
+# the equivalent of the semgrep/semgrep-action GitHub Action — both run
+# \`semgrep ci\`. The container path is upstream's
 # recommended PR-scan integration.
 
 on:
@@ -57,8 +57,6 @@ jobs:
 
       - name: Run Semgrep
         run: semgrep ci --config p/default
-        env:
-          SEMGREP_APP_TOKEN: \${{ secrets.SEMGREP_APP_TOKEN }}
 EOF
 }
 
@@ -219,20 +217,18 @@ EOF
   [[ "$output" == *"no explicit --config"* ]]
 }
 
-@test "fails when SEMGREP_APP_TOKEN is not wired from secrets" {
+@test "fails when semgrep ci --config is given SEMGREP_APP_TOKEN" {
   write_container_workflow "$TMP_WF/semgrep.yml"
-  python3 - "$TMP_WF/semgrep.yml" <<'PY'
-import sys
-path = sys.argv[1]
-with open(path) as fh:
-    text = fh.read()
-text = text.replace(
-    "        env:\n          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}\n",
-    "",
-)
-with open(path, "w") as fh:
-    fh.write(text)
-PY
+  # The run step is the last line, so the env block lands on it.
+  printf '        env:\n          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}\n' >>"$TMP_WF/semgrep.yml"
+  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"SEMGREP_APP_TOKEN is in scope"* ]]
+}
+
+@test "fails when the action is not given SEMGREP_APP_TOKEN from secrets" {
+  write_action_workflow "$TMP_WF/semgrep.yml"
+  sed -i.bak '/env:/d; /SEMGREP_APP_TOKEN:/d' "$TMP_WF/semgrep.yml"
   run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
   [ "$status" -ne 0 ]
   [[ "$output" == *"SEMGREP_APP_TOKEN is not wired up"* ]]
