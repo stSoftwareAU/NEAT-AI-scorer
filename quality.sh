@@ -124,6 +124,9 @@ echo "🎯 Validating CI gates milestone PRs (Issue #393)..."
 echo "🎯 Validating Gitleaks gates milestone PRs (Issue #394)..."
 ./scripts/check-milestone-branch-filter.sh --workflow .github/workflows/gitleaks.yml
 
+echo "🎯 Validating CodeQL gates milestone PRs (NEAT-AI-Discovery#2651)..."
+./scripts/check-milestone-branch-filter.sh --workflow .github/workflows/codeql.yml
+
 echo "🔢 Validating workflow action versions for Node 24 compat (Issue #24)..."
 ./scripts/check-workflow-action-versions.sh
 
