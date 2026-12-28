@@ -1552,7 +1552,7 @@ neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.22
 **How the pin moves** — only through this repository's own PR, and automatically:
 
 1. The `family-sync` job refreshes [`scripts/family-pins.sh`](./scripts/family-pins.sh) from NEAT-AI-core `Develop` (the copy contract above), then runs it.
-2. `family-pins.sh` resolves NEAT-AI-core's newest released `v<major>.<minor>.<patch>` tag with `git ls-remote` (pre-releases are never chosen), rewrites the pin when the remote is ahead, and runs `cargo update --package neat-core` so `Cargo.lock` follows. An already-current pin is a byte-for-byte no-op; a remote it cannot list exits non-zero and fails the job.
+2. `family-pins.sh` resolves NEAT-AI-core's newest released `v<major>.<minor>.<patch>` tag with `git ls-remote` (pre-releases are never chosen), rewrites the pin when the remote is ahead, and runs `cargo update --workspace` so `Cargo.lock` follows without an ambiguous package selector when multiple core versions are present. An already-current pin is a byte-for-byte no-op; a remote it cannot list exits non-zero and fails the job.
 3. The moved pin changes `Cargo.lock`, so [`version-increment.yml`](./.github/workflows/version-increment.yml) bumps the patch version on the same PR — the pin never moves at an unchanged version.
 4. A **breaking** core release then fails this repository's own CI build (and the [breaking-bump gate](#neat-core-breaking-bump-gate-issues-252-630) below) until the code is migrated. That is the intended loud signal.
 
