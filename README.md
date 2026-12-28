@@ -1552,7 +1552,7 @@ neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.22
 **How the pin moves** — only through this repository's own PR, and automatically:
 
 1. The `family-sync` job refreshes [`scripts/family-pins.sh`](./scripts/family-pins.sh) from NEAT-AI-core `Develop` (the copy contract above), then runs it.
-2. `family-pins.sh` resolves NEAT-AI-core's newest released `v<major>.<minor>.<patch>` tag with `git ls-remote` (pre-releases are never chosen), rewrites the pin when the remote is ahead, and runs `cargo update --package neat-core` so `Cargo.lock` follows. An already-current pin is a byte-for-byte no-op; a remote it cannot list exits non-zero and fails the job.
+2. `family-pins.sh` resolves NEAT-AI-core's newest released `v<major>.<minor>.<patch>` tag with `git ls-remote` (pre-releases are never chosen), rewrites the pin when the remote is ahead, and runs `cargo update --workspace` so `Cargo.lock` follows. An already-current pin is a byte-for-byte no-op; a remote it cannot list exits non-zero and fails the job.
 3. The moved pin changes `Cargo.lock`, so [`version-increment.yml`](./.github/workflows/version-increment.yml) bumps the patch version on the same PR — the pin never moves at an unchanged version.
 4. A **breaking** core release then fails this repository's own CI build (and the [breaking-bump gate](#neat-core-breaking-bump-gate-issues-252-630) below) until the code is migrated. That is the intended loud signal.
 
@@ -1934,8 +1934,8 @@ the workflow itself is validated by `scripts/check-auto-format-workflow.sh`
 
 #### Bot-push credential — repo-scoped installation token (Issue #498)
 
-Both bot-push jobs mint their push credential per run with
-`actions/create-github-app-token` (SHA-pinned, `# v3`): a GitHub App
+The bot jobs commit and push through NEAT-AI-core's shared `bot-push` action
+(NEAT-AI-core#1105), which mints the push credential per run: a GitHub App
 installation token narrowed to `permission-contents: write` on **this
 repository only**, expiring within the hour and revoked by the action's post
 step. That replaces the organisation-level `ACTIONS_PUSH` PAT as the primary
@@ -1963,15 +1963,15 @@ The App requires an organisation admin to create it and store two secrets:
 | `ACTIONS_PUSH_APP_PRIVATE_KEY`  | The App's PEM private key                     |
 
 Install the App on this repository only, with the `Contents: Read and write`
-repository permission. Until both secrets exist the mint step is skipped, and the push
-falls back to `secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN` — so the
+repository permission. Until both secrets exist the mint step is skipped, and
+the push falls back to `ACTIONS_PUSH`, then to `GITHUB_TOKEN` — so the
 workflows keep working unchanged in the meantime. A fine-grained PAT limited
 to this single repository, stored as `ACTIONS_PUSH`, is the lower-effort
 alternative to the App. The policy is validated by
-`scripts/check-bot-push-token.sh` (invoked from `quality.sh`) and covered by
-`tests/scripts/bot_push_token.bats`.
+`scripts/check-bot-push-callers.sh` (invoked from `quality.sh`) and covered by
+`tests/scripts/bot_push_callers.bats`.
 
-#### Hardened PAT-bearing push steps (Issue #497)
+#### Scripts and the push credential never share a job (Issue #497)
 
 The bot jobs execute scripts checked out from the **PR head branch**, and
 `family-sync` runs ones fetched from NEAT-AI-core moments earlier. In one job
@@ -1991,62 +1991,15 @@ The script job uploads its change as a patch. The `commit` job checks out the
 commit that patch was made from, applies only the parts under the paths it
 names, runs no repository script, and pushes.
 
-The push step keeps its own hardening: it pins `GIT=/usr/bin/git` and
-`BASE64=/usr/bin/base64` (`base64` is piped `$GH_PAT` on stdin when the auth
-header is built), passes `-c core.hooksPath=/dev/null` on every git
-invocation, and masks the base64 form of the credential, which GitHub does not
-mask by itself. All of it is validated by
-`scripts/check-push-step-hardening.sh` (invoked from `quality.sh` and from the
-CI `bats` suite) and covered by `tests/scripts/push_step_hardening.bats`.
+The push step's own hardening — an absolute `git` path, hooks off, the
+credential masked — belongs to core's action and is tested there. `scripts/check-bot-push-callers.sh` holds each
+caller here to its side: no push of its own, the action pinned to a commit, the
+App secrets and `ACTIONS_PUSH` passed, and a patch with the paths it may
+change. An unreachable GitHub or a refused push fails the job.
 
-#### One home for the mint-and-push sequence (Issue #641)
-
-`auto-format.yml`, `family-sync.yml` and `version-increment.yml` each carried
-their own copy of the sequence above — mint the installation token, fall back
-through `ACTIONS_PUSH` / `GITHUB_TOKEN`, then commit and push with the
-hardened absolute-path `git` / `base64` invocation. The copies were
-equivalent but unlinked, so a future hardening fix (or regression) applied to
-one was easy to miss in the other two. The sequence now has one home,
-`.github/actions/push-with-app-token/action.yml`, and each caller passes only
-what genuinely differs.
-
-```mermaid
-flowchart LR
-    A[auto-format.yml] --> S
-    B[family-sync.yml] --> S
-    C[version-increment.yml] --> S
-    S["./.github/actions/push-with-app-token<br/>mint → stage → commit → push"]
-    S --> D["Hardened push<br/>absolute git/base64, hooks off"]
-```
-
-| Input             | Purpose                                                     |
-| ----------------- | ----------------------------------------------------------- |
-| `branch`          | PR head ref to push `HEAD` to                                 |
-| `commit-message`  | Commit message, resolved by an earlier step                   |
-| `paths`           | Newline-separated paths to stage; empty means `commit -am`    |
-| `patch-artifact`  | Artifact holding the `change.patch` to commit under `paths`   |
-| `rebase`          | `'true'` rebases onto the remote head before pushing          |
-| `app-client-id`   | `ACTIONS_PUSH_APP_CLIENT_ID`; empty skips the mint step       |
-| `app-private-key` | `ACTIONS_PUSH_APP_PRIVATE_KEY`                                |
-| `fallback-token`  | `secrets.ACTIONS_PUSH \|\| secrets.GITHUB_TOKEN`              |
-
-A composite action cannot read the `secrets` context, so the caller supplies
-the App credentials and the fallback chain; the action decides for itself
-whether the App is configured (both credential inputs non-empty). Both guards follow the
-logic to its new home: `check-push-step-hardening.sh` validates the action's
-push step and accepts a workflow that delegates to it, while
-`check-bot-push-token.sh` validates the mint step there and holds a delegating
-workflow to the one rule that stays its own — handing the action a
-`fallback-token` of `secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN`. A workflow
-that neither hardens a push step of its own nor delegates still fails the
-gate, so an unvalidated push path is never reported green.
-
-`scripts/check-family-sync-workflow.sh` reads the same delegated push: its
-rebase rule is satisfied by `rebase: "true"` on the step that `uses` the
-action, and its staging rule by that step's `paths:` listing both
-`rust_scorer/Cargo.toml` and `Cargo.lock`. A key on any other step does not
-count. The action is covered by `tests/scripts/push_step_hardening.bats` and
-`tests/scripts/bot_push_token.bats`.
+`scripts/check-family-sync-workflow.sh` also requires that push step's
+`add-paths:` to list both `rust_scorer/Cargo.toml` and `Cargo.lock`, so a moved
+pin reaches the branch.
 
 Advisory scanning has exactly two homes, and they do not overlap. **PR time:**
 `ci.yml` fires on `pull_request` and calls the reusable `security.yml`, whose

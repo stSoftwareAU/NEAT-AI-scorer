@@ -71,14 +71,19 @@ jobs:
           echo "changed=true" >>"$GITHUB_OUTPUT"
       - name: Commit and push
         if: steps.sync.outputs.changed == 'true'
-        env:
-          GH_PAT: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          GIT=/usr/bin/git
-          "$GIT" add scripts/runlib.sh scripts/family-pins.sh rust_scorer/Cargo.toml Cargo.lock
-          "$GIT" pull --rebase origin main
-          "$GIT" push origin HEAD
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        with:
+          branch: ${{ github.event.pull_request.head.ref }}
+          commit-message: |-
+            chore: sync canonical family scripts and move the neat-core pin
+          add-paths: |
+            scripts/runlib.sh
+            scripts/family-pins.sh
+            rust_scorer/Cargo.toml
+            Cargo.lock
+          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
 EOF
 }
 
@@ -120,12 +125,21 @@ EOF
   [[ "$output" == *"family-sync.sh"* ]]
 }
 
-@test "dropping the rebase before push fails" {
+@test "a push that does not go through bot-push fails" {
   write_valid_workflow
-  sed '/pull --rebase/d' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/no-rebase.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/no-rebase.yml"
+  sed 's|uses: stSoftwareAU/.*|run: git push|' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/inline-push.yml"
+  run "$CHECK" --workflow "${TMP_DIR}/inline-push.yml"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no rebase before push"* ]]
+  [[ "$output" == *"no step pushes through NEAT-AI-core's bot-push"* ]]
+}
+
+@test "a bot-push that is only promised in a comment fails" {
+  write_valid_workflow
+  sed 's|        uses: stSoftwareAU/|        # uses: stSoftwareAU/|' \
+    "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/commented-push.yml"
+  run "$CHECK" --workflow "${TMP_DIR}/commented-push.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no step pushes through NEAT-AI-core's bot-push"* ]]
 }
 
 @test "write-all permissions fail" {
@@ -186,34 +200,33 @@ EOF
   [[ "$output" == *"no 'scripts/family-pins.sh' run"* ]]
 }
 
-@test "naming the pin paths outside the git add does not satisfy the staging rule" {
+@test "naming the pin paths outside add-paths does not satisfy the staging rule" {
   write_valid_workflow
-  # The change-detection step names both paths; the `git add` does not. What is
+  # The change-detection step names both paths; the push step does not. What is
   # committed is what matters, so this must still fail.
-  sed -e 's|          ./scripts/family-pins.sh|          ./scripts/family-pins.sh\n          git status --porcelain -- rust_scorer/Cargo.toml Cargo.lock|' \
-    -e 's|"\$GIT" add .*|"$GIT" add scripts/runlib.sh scripts/family-pins.sh|' \
+  sed -e '/^            \(rust_scorer\/Cargo\.toml\|Cargo\.lock\)$/d' \
+    -e 's|          ./scripts/family-pins.sh|          ./scripts/family-pins.sh\n          git status --porcelain -- rust_scorer/Cargo.toml Cargo.lock|' \
     "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/mentioned-only.yml"
   run "$CHECK" --workflow "${TMP_DIR}/mentioned-only.yml"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"does not stage both"* ]]
+  [[ "$output" == *"does not name both"* ]]
 }
 
-@test "a git add spread over continuation lines still satisfies the staging rule" {
+@test "add-paths missing Cargo.lock fails the staging rule" {
   write_valid_workflow
-  sed 's|"\$GIT" add .*|"$GIT" add \\\n            scripts/runlib.sh scripts/family-pins.sh \\\n            rust_scorer/Cargo.toml Cargo.lock|' \
-    "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/continued-add.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/continued-add.yml"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"FAIL"* ]]
-}
-
-@test "a commit that does not stage the moved pin fails" {
-  write_valid_workflow
-  sed 's|"\$GIT" add .*|"$GIT" add scripts/runlib.sh scripts/family-pins.sh|' \
-    "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/unstaged-pin.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/unstaged-pin.yml"
+  sed '/^            Cargo\.lock$/d' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/no-lock.yml"
+  run "$CHECK" --workflow "${TMP_DIR}/no-lock.yml"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"does not stage both"* ]]
+  [[ "$output" == *"does not name both"* ]]
+}
+
+@test "a push with no add-paths fails the staging rule" {
+  write_valid_workflow
+  sed -e '/^          add-paths: |$/d' -e '/^            [A-Za-z_./]*$/d' \
+    "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/no-paths.yml"
+  run "$CHECK" --workflow "${TMP_DIR}/no-paths.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"does not name both"* ]]
 }
 
 @test "a missing workflow file fails loud" {
@@ -231,97 +244,4 @@ EOF
   run "$CHECK" --workflow "${TMP_DIR}/loose.yml"
   [ "$status" -ne 0 ]
   [[ "$output" == *"set -euo pipefail"* ]]
-}
-
-# The Issue #656 shape: the push step delegates to the shared composite action
-# (Issue #641) instead of spelling out `git add` / `pull --rebase` in a run:.
-write_delegated_workflow() {
-  write_valid_workflow
-  awk '/^      - name: Commit and push$/ { exit } { print }' \
-    "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/delegated.yml"
-  cat >>"${TMP_DIR}/delegated.yml" <<'YAML'
-      - name: Commit and push
-        if: steps.sync.outputs.changed == 'true'
-        uses: ./.github/actions/push-with-app-token
-        with:
-          branch: ${{ github.event.pull_request.head.ref }}
-          commit-message: |-
-            chore: sync canonical family scripts and move the neat-core pin
-          paths: |
-            scripts/runlib.sh
-            scripts/family-pins.sh
-            rust_scorer/Cargo.toml
-            Cargo.lock
-          rebase: "true"
-          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
-          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-YAML
-}
-
-@test "a push delegated to push-with-app-token passes every rule (Issue #656)" {
-  write_delegated_workflow
-  run "$CHECK" --workflow "${TMP_DIR}/delegated.yml"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"FAIL"* ]]
-}
-
-@test "a delegated push without rebase: true fails the rebase rule" {
-  write_delegated_workflow
-  sed '/rebase: "true"/d' "${TMP_DIR}/delegated.yml" >"${TMP_DIR}/delegated-no-rebase.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/delegated-no-rebase.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no rebase before push"* ]]
-}
-
-@test "a delegated push with rebase: false fails the rebase rule" {
-  write_delegated_workflow
-  sed 's/rebase: "true"/rebase: "false"/' "${TMP_DIR}/delegated.yml" >"${TMP_DIR}/delegated-false.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/delegated-false.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no rebase before push"* ]]
-}
-
-@test "a delegated rebase that is only promised in a comment fails" {
-  write_delegated_workflow
-  sed 's/          rebase: "true"/          # rebase: "true"/' \
-    "${TMP_DIR}/delegated.yml" >"${TMP_DIR}/delegated-commented.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/delegated-commented.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no rebase before push"* ]]
-}
-
-@test "a rebase: true on some other step does not satisfy the rebase rule" {
-  write_delegated_workflow
-  sed '/rebase: "true"/d' "${TMP_DIR}/delegated.yml" >"${TMP_DIR}/elsewhere.yml"
-  sed -i 's|^      - name: Refresh$|      - name: Refresh\n        with:\n          rebase: "true"|' \
-    "${TMP_DIR}/elsewhere.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/elsewhere.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"no rebase before push"* ]]
-}
-
-@test "delegated paths missing Cargo.lock fail the staging rule" {
-  write_delegated_workflow
-  sed '/^            Cargo\.lock$/d' "${TMP_DIR}/delegated.yml" >"${TMP_DIR}/delegated-no-lock.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/delegated-no-lock.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"does not stage both"* ]]
-}
-
-@test "delegation with no paths (commit -am) fails the staging rule" {
-  write_delegated_workflow
-  sed -e '/^          paths: |$/d' -e '/^            [A-Za-z_./]*$/d' \
-    "${TMP_DIR}/delegated.yml" >"${TMP_DIR}/delegated-no-paths.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/delegated-no-paths.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"does not stage both"* ]]
-}
-
-@test "a workflow with no git add at all fails loud on the staging rule" {
-  write_valid_workflow
-  sed '/"\$GIT" add /d' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/no-add.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/no-add.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"does not stage both"* ]]
 }

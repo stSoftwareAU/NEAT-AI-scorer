@@ -17,20 +17,17 @@
 #   6. Gate the commit/push step behind a change-detection output so a branch
 #      that is already in sync is a no-op.
 #   7. Refuse to push onto a fork's PR branch.
-#   8. Rebase onto the remote head before pushing, so a commit pushed while
-#      the job ran is never clobbered — `pull --rebase` in a run:, or
-#      `rebase: "true"` on a step delegating to the push-with-app-token
-#      composite action (Issue #656).
-#   9. Authenticate the push with ACTIONS_PUSH (GITHUB_TOKEN fallback), the
-#      Issue #435 pattern shared with version-increment.yml.
-#  10. Use strict bash in every multi-line run: block.
-#  11. Verify — not refresh — a fork PR's copy, with `family-sync.sh --check`,
+#   8. Push through NEAT-AI-core's `bot-push` action, which rebases onto the
+#      remote head so a commit pushed while the job ran is never clobbered
+#      (NEAT-AI-core#1105). `check-bot-push-callers.sh` holds the call to its
+#      pin, secrets and patch.
+#   9. Use strict bash in every multi-line run: block.
+#  10. Verify — not refresh — a fork PR's copy, with `family-sync.sh --check`,
 #      so an unpushable branch cannot report green unverified.
-#  12. Run `scripts/family-pins.sh` (Issue #630) so a `neat-core` pin behind
+#  11. Run `scripts/family-pins.sh` (Issue #630) so a `neat-core` pin behind
 #      core's latest release is moved on every PR, not left stale.
-#  13. Stage `rust_scorer/Cargo.toml` and `Cargo.lock` in the commit, so a
-#      moved pin actually reaches the PR branch — in a `git add`, or in the
-#      `paths:` input of a delegated push-with-app-token step (Issue #656).
+#  12. Name `rust_scorer/Cargo.toml` and `Cargo.lock` in the push step's
+#      `add-paths:` input, so a moved pin actually reaches the PR branch.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -128,15 +125,14 @@ else
   fail "no head.repo check — pushes onto forks will fail silently"
 fi
 
-# The push step may delegate to the shared composite action instead of
-# spelling out its git commands (Issues #641, #656). DELEGATED_STEP holds that
-# step's non-comment lines — only a key *on the delegating step* counts, so a
-# `rebase:` or `paths:` elsewhere in the file cannot stand in for it.
+# 8. The push goes through core's bot-push. DELEGATED_STEP holds that step's
+#    non-comment lines — only a key *on the pushing step* counts, so an
+#    `add-paths:` elsewhere in the file cannot stand in for it.
 DELEGATED_STEP="$(
   awk '
     function indent(s) { match(s, /^ */); return RLENGTH }
     function flush() {
-      if (buf ~ /uses:[ ]*\.\/\.github\/actions\/push-with-app-token([^A-Za-z0-9_-]|$)/) print buf
+      if (buf ~ /uses:[ ]*stSoftwareAU\/NEAT-AI-core\/\.github\/actions\/bot-push@/) print buf
       buf = ""; in_step = 0
     }
     /^[[:space:]]*#/ { next }
@@ -150,26 +146,13 @@ DELEGATED_STEP="$(
     END { flush() }
   ' "$WORKFLOW"
 )"
-
-# 8. Rebase before push. A comment promising a rebase is not a rebase, so
-#    comment lines are stripped before the command is looked for. A delegated
-#    push rebases only when its step passes `rebase: "true"`.
-if grep -vE '^[[:space:]]*#' "$WORKFLOW" | grep -qE 'pull[[:space:]]+--rebase|[[:space:]]rebase[[:space:]]'; then
-  ok "rebases onto the remote head before pushing"
-elif printf '%s\n' "$DELEGATED_STEP" | grep -qE "^[[:space:]]+rebase:[[:space:]]*(true|\"true\"|'true')[[:space:]]*\$"; then
-  ok "rebases onto the remote head before pushing (push-with-app-token rebase: true)"
+if [[ -n "$DELEGATED_STEP" ]]; then
+  ok "pushes through bot-push, which rebases onto the remote head first"
 else
-  fail "no rebase before push — a commit pushed during the run would be clobbered"
+  fail "no step pushes through NEAT-AI-core's bot-push action — a commit pushed during the run could be clobbered"
 fi
 
-# 9. Bot push identity (Issue #435).
-if grep -qE 'secrets\.ACTIONS_PUSH[[:space:]]*\|\|[[:space:]]*secrets\.GITHUB_TOKEN' "$WORKFLOW"; then
-  ok "push authenticates with ACTIONS_PUSH (GITHUB_TOKEN fallback)"
-else
-  fail "no 'secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN' — bot pushes will gate PR checks behind Approve and run (Issue #435)"
-fi
-
-# 10. Strict bash in *every* multi-line run: block. One `set -euo pipefail`
+# 9. Strict bash in *every* multi-line run: block. One `set -euo pipefail`
 #     anywhere in the file would let a second block swallow a failed command,
 #     so each block is checked on its own: the first non-blank line after
 #     `run: |` must be the strict-mode line.
@@ -195,7 +178,7 @@ $LOOSE_BLOCKS
 EOF
 fi
 
-# 11. Fork PRs are verified rather than refreshed. A fork branch cannot be
+# 10. Fork PRs are verified rather than refreshed. A fork branch cannot be
 #     pushed to, so without a `--check` run a fork PR would skip the sync
 #     entirely and report green with an unverified copy.
 if grep -qE 'family-sync\.sh[[:space:]]+--check' "$WORKFLOW"; then
@@ -204,9 +187,9 @@ else
   fail "no 'family-sync.sh --check' run — a fork PR would report green with an unverified copy"
 fi
 
-# 12. The pin refresh runs on every PR (Issue #630). Comment lines are
+# 11. The pin refresh runs on every PR (Issue #630). Comment lines are
 #     stripped first: a comment promising the refresh is not the refresh, and
-#     the `./` prefix keeps a `git add scripts/family-pins.sh` from passing for
+#     the `./` prefix keeps an `add-paths:` line from passing for
 #     an invocation the workflow never makes.
 if grep -vE '^[[:space:]]*#' "$WORKFLOW" | grep -qE '(^|[[:space:]])\./scripts/family-pins\.sh([[:space:]]|$)'; then
   ok "runs scripts/family-pins.sh — a behind neat-core pin is moved on every PR"
@@ -214,49 +197,26 @@ else
   fail "no 'scripts/family-pins.sh' run — a PR could carry a neat-core pin behind core's latest release (Issue #630)"
 fi
 
-# 13. The moved pin is staged. `family-pins.sh` rewrites the crate manifest and
-#     `Cargo.lock`; a commit that stages neither pushes the sync and drops the
-#     pin move. The `git add` command is what must name them — a mention
-#     anywhere else in the file (the change-detection `git status`, a comment)
-#     says nothing about what gets committed — so comment lines are stripped
-#     and backslash continuations joined before the add command is inspected.
-#     A workflow with no `git add` at all must still reach the verdict below,
-#     so an empty match is not allowed to abort the script under pipefail.
-ADD_COMMANDS="$(
-  grep -vE '^[[:space:]]*#' "$WORKFLOW" | awk '
-    { line = $0 }
-    joined != "" { line = joined " " line; joined = "" }
-    line ~ /\\[[:space:]]*$/ { sub(/\\[[:space:]]*$/, "", line); joined = line; next }
-    { print line }
-    END { if (joined != "") print joined }
-  ' | grep -E '(^|[[:space:]])add([[:space:]]|$)' || true
-)"
-# A delegated push stages its newline-separated `paths:` input, one path per
-# line (an empty `paths:` means `commit -am`, which never stages a new file).
+# 12. The moved pin is committed. `family-pins.sh` rewrites the crate manifest
+#     and `Cargo.lock`; bot-push commits only what `add-paths:` names, so a
+#     mention anywhere else in the file says nothing about what gets committed.
 DELEGATED_PATHS="$(
   printf '%s\n' "$DELEGATED_STEP" | awk '
     function indent(s) { match(s, /^ */); return RLENGTH }
     inside && indent($0) > key { sub(/^ +/, ""); sub(/ +$/, ""); print; next }
     inside { inside = 0 }
-    /^ *paths:/ {
+    /^ *add-paths:/ {
       key = indent($0)
-      value = $0; sub(/^ *paths:[ ]*/, "", value); sub(/ +$/, "", value)
+      value = $0; sub(/^ *add-paths:[ ]*/, "", value); sub(/ +$/, "", value)
       if (value ~ /^[|>]/) { inside = 1 } else if (value != "") { print value }
     }
   '
 )"
-PIN_STAGED=0
-if printf '%s\n' "$ADD_COMMANDS" | grep -qE 'rust_scorer/Cargo\.toml' \
-  && printf '%s\n' "$ADD_COMMANDS" | grep -qE '(^|[[:space:]])Cargo\.lock([[:space:]]|$)'; then
-  PIN_STAGED=1
-elif printf '%s\n' "$DELEGATED_PATHS" | grep -qxF 'rust_scorer/Cargo.toml' \
+if printf '%s\n' "$DELEGATED_PATHS" | grep -qxF 'rust_scorer/Cargo.toml' \
   && printf '%s\n' "$DELEGATED_PATHS" | grep -qxF 'Cargo.lock'; then
-  PIN_STAGED=1
-fi
-if [[ "$PIN_STAGED" -eq 1 ]]; then
-  ok "the git add stages rust_scorer/Cargo.toml and Cargo.lock — a moved pin reaches the branch"
+  ok "add-paths names rust_scorer/Cargo.toml and Cargo.lock — a moved pin reaches the branch"
 else
-  fail "the git add does not stage both rust_scorer/Cargo.toml and Cargo.lock — a moved pin would never be pushed (Issue #630)"
+  fail "add-paths does not name both rust_scorer/Cargo.toml and Cargo.lock — a moved pin would never be pushed (Issue #630)"
 fi
 
 exit "$EXIT_CODE"
