@@ -17,7 +17,7 @@
 #
 # The script takes an optional `--workflow PATH` argument so BATS tests can
 # exercise it against fixtures. With no argument it validates every guarded
-# workflow (`security.yml`, `semgrep.yml`, `cargo-quality.yml`) relative to the
+# workflow (`security.yml`, `cargo-quality.yml`) relative to the
 # repo root.
 set -euo pipefail
 
@@ -32,7 +32,7 @@ Usage: check-persist-credentials.sh [--workflow PATH]
 Options:
   --workflow PATH   Path to a single workflow YAML file to validate. When
                     omitted, every guarded workflow under
-                    .github/workflows/ (ci.yml, security.yml, semgrep.yml,
+                    .github/workflows/ (ci.yml, security.yml,
                     cargo-quality.yml) is checked.
   -h, --help        Show this message.
 
@@ -55,7 +55,6 @@ else
   WORKFLOWS=(
     "$(check_repo_path ".github/workflows/ci.yml")"
     "$(check_repo_path ".github/workflows/security.yml")"
-    "$(check_repo_path ".github/workflows/semgrep.yml")"
     "$(check_repo_path ".github/workflows/cargo-quality.yml")"
     # family-sync.yml injects push auth per-command, so its checkout must keep
     # the job token off disk like every other guarded one (Issue #629).

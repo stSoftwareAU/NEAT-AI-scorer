@@ -17,6 +17,9 @@ section to the released version with its date.
 
 ### Security
 
+- **The Semgrep check now runs NEAT-AI-core's shared scan (NEAT-AI-core#1106).**
+  Semgrep moves from 1.86.0 to the family's 1.175.0, and the scan covers the
+  whole repository. Later versions arrive as Dependabot bumps of the action.
 - **CodeQL scans PRs into milestone branches (NEAT-AI-Discovery#2651).**
   `codeql.yml` ran only on PRs into `Develop`, so a milestone's sub-issue PRs
   were first scanned at the rollup. Its filter now includes `milestone/*`.

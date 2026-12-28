@@ -157,25 +157,18 @@ EOF
   [[ "$output" != *"FAIL"* ]]
 }
 
-@test "real repository semgrep.yml disables credential persistence (Issue #389)" {
-  run "$SCRIPT_UNDER_TEST" --workflow "${BATS_TEST_DIRNAME}/../../.github/workflows/semgrep.yml"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"FAIL"* ]]
-}
-
 @test "real repository cargo-quality.yml disables credential persistence (Issue #374)" {
   run "$SCRIPT_UNDER_TEST" --workflow "${BATS_TEST_DIRNAME}/../../.github/workflows/cargo-quality.yml"
   [ "$status" -eq 0 ]
   [[ "$output" != *"FAIL"* ]]
 }
 
-@test "default run validates every guarded workflow (ci.yml, security.yml, semgrep.yml, cargo-quality.yml and family-sync.yml)" {
+@test "default run validates every guarded workflow (ci.yml, security.yml, cargo-quality.yml and family-sync.yml)" {
   run "$SCRIPT_UNDER_TEST"
   [ "$status" -eq 0 ]
   [[ "$output" != *"FAIL"* ]]
   [[ "$output" == *"ci.yml"* ]]
   [[ "$output" == *"security.yml"* ]]
-  [[ "$output" == *"semgrep.yml"* ]]
   [[ "$output" == *"cargo-quality.yml"* ]]
   [[ "$output" == *"family-sync.yml"* ]]
 }

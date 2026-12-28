@@ -93,7 +93,7 @@ else
 fi
 
 # 7. Explicit fetch of the base ref so origin/<base> resolves locally.
-if grep -qE 'git[[:space:]]+fetch.*origin.*base_ref' "$WORKFLOW"; then
+if grep -qE 'git[[:space:]]+fetch.*origin.*(base_ref|BASE_REF)' "$WORKFLOW"; then
   ok "explicit git fetch of the base ref present"
 else
   fail "no explicit 'git fetch origin <base_ref>' — origin/<base> may not resolve"
