@@ -40,6 +40,9 @@ jobs:
     env:
       GITLEAKS_VERSION: "8.24.2"
       GITLEAKS_SHA256: "fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e"
+      # A branch name is outside input, so the scripts read it from here rather
+      # than have it pasted into them.
+      BASE_REF: ${{ github.base_ref }}
     steps:
       - name: Checkout code
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5
@@ -74,8 +77,8 @@ jobs:
           # Ensure origin/<base_ref> resolves locally before gitleaks uses it
           # in --log-opts. actions/checkout fetches the PR merge ref but not
           # always the base branch tip.
-          git fetch --no-tags origin "${{ github.base_ref }}"
-          echo "Base ref: origin/${{ github.base_ref }} -> $(git rev-parse "origin/${{ github.base_ref }}")"
+          git fetch --no-tags origin "${BASE_REF}"
+          echo "Base ref: origin/${BASE_REF} -> $(git rev-parse "origin/${BASE_REF}")"
           echo "HEAD:     $(git rev-parse HEAD)"
 
       - name: Run Gitleaks on PR diff range
@@ -88,6 +91,6 @@ jobs:
           # that is the intended strict-failure semantics.
           gitleaks detect \
             --source . \
-            --log-opts="origin/${{ github.base_ref }}..HEAD" \
+            --log-opts="origin/${BASE_REF}..HEAD" \
             --redact \
             --verbose
