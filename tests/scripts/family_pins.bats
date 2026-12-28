@@ -94,7 +94,7 @@ run_pins() {
   grep -q 'git = "https://github.com/stSoftwareAU/NEAT-AI-core"' \
     "${CONSUMER}/rust_scorer/Cargo.toml"
   # Cargo.lock follows the moved pin.
-  grep -q '^update --package neat-core$' "$CARGO_SHIM_LOG"
+  grep -q '^update --workspace$' "$CARGO_SHIM_LOG"
 }
 
 @test "a pin already on the newest release is left alone and runs no cargo command" {
@@ -139,7 +139,7 @@ run_pins() {
   make_remote NEAT-AI-core "$(shipped_pin)" v99.0.0
   CARGO_SHIM_UPDATE_FAILS=1 run_pins
   [ "$status" -eq 1 ]
-  [[ "$output" == *"cargo update --package neat-core failed"* ]]
+  [[ "$output" == *"cargo update --workspace failed"* ]]
 }
 
 @test "the run is idempotent — a second pass reports nothing to move" {
