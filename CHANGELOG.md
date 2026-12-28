@@ -129,6 +129,15 @@ section to the released version with its date.
 
 ### Changed
 
+- **Bot commits go through core's `bot-push` action (NEAT-AI-core#1105).** Auto
+  Format, Family Sync and Version Increment called this repository's own
+  `.github/actions/push-with-app-token`; they now call the action the whole
+  family shares, pinned to a core commit, and the local copy is gone.
+  `scripts/check-bot-push-callers.sh` replaces `check-bot-push-token.sh` and
+  `check-push-step-hardening.sh`: it holds every caller to a pinned action, the
+  push secrets, a patch and the paths it may change, and refuses a workflow that
+  pushes by itself.
+
 - **`neat-core` pin v0.47.16 → v0.47.17: every cost and every aggregate scores
   on the record-interleaved kernel (NEAT-AI-core#1082).** Only `MSE`/`RMSE` on
   creatures without aggregates used that kernel before. Forward-only creatures
