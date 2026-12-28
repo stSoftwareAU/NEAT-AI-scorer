@@ -52,8 +52,7 @@
 //! [`CohortPlan::build`] refuses — and the CLI falls back to ordinary directory
 //! mode with one `[cohort] fallback to directory mode: …` stderr line — when:
 //!
-//! * the cost is not `MSE`/`RMSE` (every other cost groups records into SIMD
-//!   tiers by its own rule, which this evaluator does not mirror);
+//! * the cost is not `MSE`/`RMSE` (this evaluator folds squared error only);
 //! * the cost carries `--output-weights` (the evaluator scores plain squared
 //!   error; the directory path applies the weights);
 //! * any creature is recurrent (`forwardOnly: false`);

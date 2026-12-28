@@ -16,9 +16,11 @@
 # Either form must:
 #   * Trigger on `pull_request` so PRs are scanned before merge.
 #   * Declare an explicit `permissions:` block (least privilege).
-#   * Pass `SEMGREP_APP_TOKEN` from repo secrets so findings can be posted
-#     to the Semgrep app dashboard. The token is consumed by both the
-#     container CLI (`semgrep ci`) and `semgrep/semgrep-action`.
+#   * On the container path, pass `--no-suppress-errors` to `semgrep ci`, which
+#     otherwise exits 0 when Semgrep itself fails, so a crashed scan would pass.
+#   * On the container path, keep `SEMGREP_APP_TOKEN` out of scope:
+#     `semgrep ci` refuses `--config` when it is set. The action path reads its
+#     rules from the Semgrep app, so it must pass the token from repo secrets.
 #   * Pin the entry point. Container images MUST use a `@sha256:<64-hex>`
 #     digest; bare names, `:latest`, and tag-only pins are all rejected. A
 #     release tag beside the digest is preferred (its absence is a WARN, not a
@@ -134,10 +136,23 @@ if [[ -n "$container_line" ]]; then
   else
     fail "semgrep invocation has no explicit --config <ruleset>"
   fi
+  # `semgrep ci` exits 0 by default when Semgrep itself fails (NEAT-AI#4425).
+  if grep -vE '^[[:space:]]*#' "$WORKFLOW" | grep -E 'semgrep[[:space:]]+ci\b' \
+    | grep -qvE -- '--no-suppress-errors([[:space:]"'"'"']|$)'; then
+    fail "'semgrep ci' lacks '--no-suppress-errors', so a crashed scan would pass"
+  else
+    ok "a crashed scan fails the job"
+  fi
 fi
 
-# 5. SEMGREP_APP_TOKEN propagated from repo secrets.
-if grep -qE 'SEMGREP_APP_TOKEN:[[:space:]]*\$\{\{[[:space:]]*secrets\.SEMGREP_APP_TOKEN[[:space:]]*\}\}' "$WORKFLOW"; then
+# 5. SEMGREP_APP_TOKEN: refused beside `--config`, needed by the action.
+if [[ -n "$container_line" ]]; then
+  if grep -vE '^[[:space:]]*#' "$WORKFLOW" | grep -qF 'SEMGREP_APP_TOKEN'; then
+    fail "SEMGREP_APP_TOKEN is in scope — 'semgrep ci' refuses '--config' when it is set"
+  else
+    ok "SEMGREP_APP_TOKEN is not in scope"
+  fi
+elif grep -qE 'SEMGREP_APP_TOKEN:[[:space:]]*\$\{\{[[:space:]]*secrets\.SEMGREP_APP_TOKEN[[:space:]]*\}\}' "$WORKFLOW"; then
   ok "SEMGREP_APP_TOKEN sourced from secrets"
 else
   fail "SEMGREP_APP_TOKEN is not wired up from secrets.SEMGREP_APP_TOKEN"

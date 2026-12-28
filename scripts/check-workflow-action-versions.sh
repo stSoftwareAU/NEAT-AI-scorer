@@ -14,7 +14,9 @@
 #     runs on Node 20 emits a deprecation warning on every CI run and will
 #     eventually stop working on hosted runners. We track this via the
 #     trailing version comment, not the SHA itself.
-#   * A hand-rolled check is lighter than dependabot-for-actions and keeps
+#   * A hand-rolled check is lighter than dependabot-for-actions (whose
+#     `.github/dependabot.yml` entry moves only NEAT-AI-core's pins,
+#     NEAT-AI-core#1081) and keeps
 #     policy co-located with the rest of our CI helpers. It also lets us
 #     record explicit, auditable *exceptions* (upstream actions that have no
 #     Node 24 release yet).

@@ -29,6 +29,13 @@
 #   5. `base64` is likewise pinned to an absolute path (`BASE64=/usr/bin/base64`)
 #      and never invoked bare: it is piped the PAT on stdin when the auth
 #      header is built, so a planted `base64` reads the credential directly.
+#   6. A base64 form of the PAT is masked (`::add-mask::`): GitHub masks only
+#      the secret itself, not what is derived from it.
+#
+# Rule enforced on every step that delegates to the shared action:
+#   7. It passes a `patch-artifact`, so the scripts that made the change ran in
+#      another job, one without the credential. Sharing the job is what lets
+#      them poison the push step in the first place.
 #
 # See GitHub's security-hardening guidance on limiting the scope of
 # credentials available to workflow-executed code.
@@ -118,6 +125,8 @@ REPO_SCRIPT = re.compile(r"\./scripts/")
 # the body of a $(...) command substitution for those).
 ABS_BASE64 = re.compile(ABS_GIT.pattern.replace("GIT", "BASE64").replace("bin/git", "bin/base64"))
 BARE_BASE64 = re.compile(BARE_GIT.pattern.replace("git", "base64"))
+MASKS = "::add-mask::"
+PATCH_INPUT = re.compile(r"^\s*patch-artifact:\s*[A-Za-z0-9_-]+\s*$")
 USES_BASE64 = re.compile(r"\bbase64\b")
 
 results = []
@@ -244,6 +253,16 @@ for idx, line in enumerate(lines):
             )
         else:
             report("ok", lineno, "pins base64 to an absolute path (BASE64=/usr/bin/base64)")
+        if any(MASKS in c for c in cmds):
+            report("ok", lineno, "masks the base64 form of the PAT")
+        else:
+            report(
+                "fail",
+                lineno,
+                "the base64 form of the PAT is not masked (::add-mask::) — "
+                "GitHub masks only the secret itself, so this form would print "
+                "in clear",
+            )
 
     scripted = [c for c in cmds if REPO_SCRIPT.search(c)]
     if scripted:
@@ -256,8 +275,24 @@ for idx, line in enumerate(lines):
     else:
         report("ok", lineno, "executes no repository script with the PAT in scope")
 
+delegating = [
+    i for i, line in enumerate(lines)
+    if DELEGATES.search(line) and not line.lstrip().startswith("#")
+]
+for idx in delegating:
+    bounds = step_bounds(idx)
+    if bounds and any(PATCH_INPUT.match(raw) for raw in lines[bounds[0]:bounds[1]]):
+        report("ok", idx + 1, "takes its change as a patch from a job without the credential")
+    else:
+        report(
+            "fail",
+            idx + 1,
+            "the delegating step passes no 'patch-artifact:' — run the scripts "
+            "in a job without the push credential and hand their patch over",
+        )
+
 if pat_steps == 0:
-    if any(DELEGATES.search(line) for line in lines):
+    if delegating:
         report(
             "ok",
             0,

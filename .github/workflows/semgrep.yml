@@ -5,10 +5,17 @@ name: Semgrep
 # Why the container path?
 #   We run Semgrep via the official `semgrep/semgrep` container — upstream's
 #   recommended PR-scan integration — as the equivalent of the
-#   semgrep/semgrep-action GitHub Action. Both consume `SEMGREP_APP_TOKEN`
-#   from repo secrets and execute `semgrep ci --config <ruleset>`; the
-#   container path simply runs the CLI directly inside the pinned image
-#   instead of through the action wrapper.
+#   semgrep/semgrep-action GitHub Action. Both execute
+#   `semgrep ci --config <ruleset>`; the container path simply runs the CLI
+#   directly inside the pinned image instead of through the action wrapper.
+#
+# Why no SEMGREP_APP_TOKEN?
+#   `semgrep ci` refuses `--config` when that token is set, so configuring the
+#   secret would stop the scan.
+#
+# Why --no-suppress-errors?
+#   `semgrep ci` exits 0 by default when Semgrep itself fails, so a scan that
+#   crashed would pass. The flag makes that failure fail the job.
 #
 # Why pin the container by digest?
 #   * Reproducibility — a given PR always runs the same scanner build,
@@ -67,6 +74,4 @@ jobs:
           persist-credentials: false
 
       - name: Run Semgrep
-        run: semgrep ci --config p/default
-        env:
-          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+        run: semgrep ci --config p/default --no-suppress-errors

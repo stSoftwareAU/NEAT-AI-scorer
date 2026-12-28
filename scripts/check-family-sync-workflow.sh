@@ -9,8 +9,9 @@
 #      PR is not silently unsynced.
 #   3. Declare a `family-sync` job — the name the fleet's workflow audit and
 #      this repository's docs both refer to.
-#   4. Declare minimal permissions: `contents: write` is what the push needs
-#      and nothing more (in particular not `write-all`).
+#   4. Declare minimal permissions: `contents: read` for the workflow, and
+#      `contents: write` only on the job that pushes. The job that runs the
+#      freshly fetched scripts must not hold a token that can write.
 #   5. Invoke `scripts/family-sync.sh`, which owns the fetch/compare/write
 #      contract and fails non-zero on a fetch error.
 #   6. Gate the commit/push step behind a change-detection output so a branch
@@ -96,11 +97,13 @@ TOP_PERMISSIONS="$(
 if [[ -z "$TOP_PERMISSIONS" ]]; then
   fail "no top-level 'permissions:' block — the workflow inherits the repository default"
 elif printf '%s\n' "$TOP_PERMISSIONS" | grep -qE '^permissions:[[:space:]]*write-all'; then
-  fail "'permissions: write-all' grants more than this job needs (use contents: write)"
-elif printf '%s\n' "$TOP_PERMISSIONS" | grep -qE '^[[:space:]]+contents:[[:space:]]*write[[:space:]]*$'; then
-  ok "minimal write permission (contents: write) present at the workflow level"
+  fail "'permissions: write-all' grants more than this job needs (use contents: read)"
+elif ! printf '%s\n' "$TOP_PERMISSIONS" | grep -qE '^[[:space:]]+contents:[[:space:]]*read[[:space:]]*$'; then
+  fail "the top-level permissions block is not 'contents: read' — every job would inherit more, the one running the fetched scripts included"
+elif grep -qE '^      contents:[[:space:]]*write[[:space:]]*$' "$WORKFLOW"; then
+  ok "only the pushing job is granted contents: write"
 else
-  fail "the top-level permissions block grants no 'contents: write' — the job cannot push the refreshed copy"
+  fail "no job is granted 'contents: write' — the refreshed copy cannot be pushed"
 fi
 
 # 5. The fetch/compare/write contract lives in the script, not in the YAML.

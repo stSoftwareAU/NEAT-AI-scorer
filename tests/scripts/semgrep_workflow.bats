@@ -33,8 +33,8 @@ write_container_workflow() {
 name: Semgrep
 
 # Semgrep SAST scanning. We use the official semgrep/semgrep container as
-# the equivalent of the semgrep/semgrep-action GitHub Action — both consume
-# SEMGREP_APP_TOKEN and run \`semgrep ci\`. The container path is upstream's
+# the equivalent of the semgrep/semgrep-action GitHub Action — both run
+# \`semgrep ci\`. The container path is upstream's
 # recommended PR-scan integration.
 
 on:
@@ -56,9 +56,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Run Semgrep
-        run: semgrep ci --config p/default
-        env:
-          SEMGREP_APP_TOKEN: \${{ secrets.SEMGREP_APP_TOKEN }}
+        run: semgrep ci --config p/default --no-suppress-errors
 EOF
 }
 
@@ -104,7 +102,7 @@ EOF
   [ "$status" -eq 0 ]
   # Issue #360: prove every rule was individually evaluated and passed via the
   # machine-checkable "OK   " marker rather than pinning informational wording.
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 7 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
 }
 
 @test "passes on the semgrep/semgrep-action fixture" {
@@ -219,20 +217,26 @@ EOF
   [[ "$output" == *"no explicit --config"* ]]
 }
 
-@test "fails when SEMGREP_APP_TOKEN is not wired from secrets" {
+@test "fails when semgrep ci does not pass --no-suppress-errors" {
   write_container_workflow "$TMP_WF/semgrep.yml"
-  python3 - "$TMP_WF/semgrep.yml" <<'PY'
-import sys
-path = sys.argv[1]
-with open(path) as fh:
-    text = fh.read()
-text = text.replace(
-    "        env:\n          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}\n",
-    "",
-)
-with open(path, "w") as fh:
-    fh.write(text)
-PY
+  sed -i.bak 's| --no-suppress-errors||' "$TMP_WF/semgrep.yml"
+  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"lacks '--no-suppress-errors'"* ]]
+}
+
+@test "fails when semgrep ci --config is given SEMGREP_APP_TOKEN" {
+  write_container_workflow "$TMP_WF/semgrep.yml"
+  # The run step is the last line, so the env block lands on it.
+  printf '        env:\n          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}\n' >>"$TMP_WF/semgrep.yml"
+  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"SEMGREP_APP_TOKEN is in scope"* ]]
+}
+
+@test "fails when the action is not given SEMGREP_APP_TOKEN from secrets" {
+  write_action_workflow "$TMP_WF/semgrep.yml"
+  sed -i.bak '/env:/d; /SEMGREP_APP_TOKEN:/d' "$TMP_WF/semgrep.yml"
   run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
   [ "$status" -ne 0 ]
   [[ "$output" == *"SEMGREP_APP_TOKEN is not wired up"* ]]
@@ -275,7 +279,7 @@ PY
   write_tagged_container_workflow "$TMP_WF/semgrep.yml"
   run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 7 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
   [[ "$output" == *"release tag 1.86.0"* ]]
   [[ "$output" != *"WARN"* ]]
 }
@@ -284,7 +288,7 @@ PY
   write_container_workflow "$TMP_WF/semgrep.yml"
   run --separate-stderr "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
   [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 7 ]
+  [ "$(grep -c '^OK   ' <<<"$output")" -eq 8 ]
   [[ "$stderr" == *"WARN"* ]]
   [[ "$stderr" == *"no release tag"* ]]
 }

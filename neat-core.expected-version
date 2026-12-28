@@ -329,7 +329,7 @@
 #
 # Verified against the v0.44.1 pin (fedfe41) by a clean `cargo build
 # --workspace --all-targets` and the full scorer test suite.
-0.47.10
+0.48.1
 #
 # 0.44.1 -> 0.46.12: acknowledge the two breaking minors presented since 0.44.1
 # (NEAT-AI-core RELEASING.md "Breaking-change log"); neither reaches scorer.
@@ -364,5 +364,17 @@
 # 0.47.1-0.47.10 are patch-level within the handled 0.47 line.
 #
 # Verified against the v0.47.10 pin by a clean `cargo clippy --workspace
+# --all-targets --all-features -- -D warnings` and the full scorer test suite
+# (53 test binaries, 0 failed).
+#
+# 0.47.10 -> 0.48.1: acknowledge the one breaking minor presented since
+# 0.47.10; it does not reach scorer.
+#   * 0.48.0 (NEAT-AI-core #1100) adds the field `resquash` to `Mutation` and
+#     makes it `#[non_exhaustive]`, so code that builds or fully matches one
+#     stops compiling. scorer never names `Mutation` and never mutates a
+#     creature.
+# 0.47.11-0.47.26 and 0.48.1 are patch-level within their lines.
+#
+# Verified against the v0.48.1 pin by a clean `cargo clippy --workspace
 # --all-targets --all-features -- -D warnings` and the full scorer test suite
 # (53 test binaries, 0 failed).

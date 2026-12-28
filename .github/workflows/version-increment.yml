@@ -18,9 +18,9 @@ on:
       - "**.md"
       - "docs/**"
 
+# Only the `commit` job may push, and it runs no repository script.
 permissions:
-  contents: write
-  pull-requests: read
+  contents: read
 
 # This workflow commits and pushes back to the PR head branch, so a single
 # in-flight run per branch avoids overlapping runs racing on the same ref.
@@ -86,21 +86,18 @@ jobs:
     if: (needs.guard.outputs.should_bump == 'true') && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      # The `secrets` context is unavailable in a step-level `if:`, so the
-      # push App's configured/not-configured state is hoisted to a job-level
-      # env flag (Issue #498). Until an organisation admin creates the App and
-      # stores its secrets this is 'false': the mint step is skipped and the
-      # push falls back to ACTIONS_PUSH / GITHUB_TOKEN.
-      PUSH_APP_CONFIGURED: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID != '' && secrets.ACTIONS_PUSH_APP_PRIVATE_KEY != '' }}
+    outputs:
+      changed: ${{ steps.bump.outputs.changed }}
+      commit: ${{ steps.checkout.outputs.commit }}
+      version: ${{ needs.guard.outputs.next_version }}
     steps:
       - name: Checkout PR branch
+        id: checkout
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5
         with:
           ref: ${{ github.event.pull_request.head.ref }}
           fetch-depth: 0
-          # Keep the job token off disk; push auth is injected only below
-          # via ACTIONS_PUSH (Issue #435 / NEAT-AI ACTIONS_PUSH pattern).
+          # Keep the job token off disk; only the `commit` job pushes.
           persist-credentials: false
 
       - name: Fetch base ref
@@ -125,58 +122,53 @@ jobs:
           if [[ "$result" == skip:* ]]; then
             echo "changed=false" >>"$GITHUB_OUTPUT"
           else
+            git diff --binary -- rust_scorer/Cargo.toml >"$RUNNER_TEMP/change.patch"
             echo "changed=true" >>"$GITHUB_OUTPUT"
           fi
 
-      # Mint a short-lived installation token scoped to `contents: write` on
-      # THIS repository only (Issue #498). It expires within the hour and the
-      # action's post step revokes it, so a token that leaks reaches nothing
-      # beyond this repository — unlike the long-lived organisation-level
-      # ACTIONS_PUSH PAT, which carries write access to every org repo. The
-      # push stays attributed to a trusted non-GITHUB_TOKEN identity, so the
-      # Issue #435 behaviour is preserved.
-      - name: Mint repo-scoped push token
-        id: push-token
-        if: steps.bump.outputs.changed == 'true' && env.PUSH_APP_CONFIGURED == 'true'
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1  # v3
-        with:
-          client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
-          private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-          repositories: ${{ github.event.repository.name }}
-          permission-contents: write
-
-      # Push with the minted repo-scoped token, falling back to the org-level
-      # ACTIONS_PUSH PAT (then GITHUB_TOKEN) until the App exists, so the
-      # resulting `synchronize` event is attributed to a trusted identity and
-      # PR checks run without the "Awaiting approval / Approve and run" gate
-      # that GITHUB_TOKEN bot pushes create (Issue #435). The credential is
-      # passed via env + a per-command extraheader so it never lives in
-      # `.git/config` (mirrors NEAT-AI update-package-version.yml).
-      #
-      # Earlier steps in this job run PR-head code, so this step is hardened
-      # against in-job poisoning of the PAT (Issue #497): git and base64 are
-      # pinned to absolute paths (immune to a $GITHUB_ENV PATH override —
-      # base64 is piped $GH_PAT on stdin), every git invocation disables
-      # repository hooks (a planted `.git/hooks/pre-commit` would otherwise run
-      # with $GH_PAT in scope), and no repository script is executed here.
-      # Enforced by `scripts/check-push-step-hardening.sh`.
-      - name: Commit and push bump
+      - name: Hand the change to the commit job
         if: steps.bump.outputs.changed == 'true'
-        env:
-          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          NEXT_VERSION: ${{ needs.guard.outputs.next_version }}
-          GH_PAT: ${{ steps.push-token.outputs.token || secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          GIT=/usr/bin/git
-          BASE64=/usr/bin/base64
-          "$GIT" -c core.hooksPath=/dev/null config user.name "github-actions[bot]"
-          "$GIT" -c core.hooksPath=/dev/null config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          "$GIT" -c core.hooksPath=/dev/null add rust_scorer/Cargo.toml
-          "$GIT" -c core.hooksPath=/dev/null commit -m "chore: auto-bump rust_scorer version to ${NEXT_VERSION}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: version-increment
+          path: ${{ runner.temp }}/change.patch
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
-          Closes part of #20 — guarded auto-version increment."
-          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_PAT" | "$BASE64" -w0)"
-          "$GIT" -c core.hooksPath=/dev/null \
-            -c http.https://github.com/.extraheader="$AUTH_HEADER" \
-            push origin "HEAD:$PR_HEAD_REF"
+  # Holds the push credentials, so it runs none of the scripts above: it takes
+  # their patch, limited to `paths`, and commits it.
+  commit:
+    name: Commit the version bump
+    needs: bump
+    if: needs.bump.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The commit the patch was made from; the push rebases it onto the branch.
+      - name: Checkout the patched commit
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd  # v5
+        with:
+          ref: ${{ needs.bump.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Mint, commit and push live in the shared action (Issue #641), which
+      # `scripts/check-push-step-hardening.sh` holds to its hardening rules.
+      - name: Commit and push bump
+        uses: ./.github/actions/push-with-app-token
+        with:
+          branch: ${{ github.event.pull_request.head.ref }}
+          commit-message: |-
+            chore: auto-bump rust_scorer version to ${{ needs.bump.outputs.version }}
+
+            Closes part of #20 — guarded auto-version increment.
+          patch-artifact: version-increment
+          paths: |
+            rust_scorer/Cargo.toml
+          rebase: "true"
+          app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
+          app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
+          fallback-token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}

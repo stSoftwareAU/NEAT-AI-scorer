@@ -15,6 +15,22 @@ section to the released version with its date.
 
 ## [Unreleased]
 
+### Security
+
+- **CodeQL scans PRs into milestone branches (NEAT-AI-Discovery#2651).**
+  `codeql.yml` ran only on PRs into `Develop`, so a milestone's sub-issue PRs
+  were first scanned at the rollup. Its filter now includes `milestone/*`.
+- **A crashed Semgrep scan now fails its check (NEAT-AI#4425).** `semgrep ci`
+  exits 0 by default when Semgrep itself fails, so the check could pass without a
+  completed scan. `semgrep.yml` now passes `--no-suppress-errors`.
+- **The bot jobs' scripts no longer run beside the push credential.** Auto
+  Format, Family Sync and Version Increment run their scripts in a read-only
+  job without secrets and hand a patch to a `commit` job, which pushes through
+  the shared `push-with-app-token` action. The base64 form of the credential is
+  masked, CI installs a hash-pinned codespell, `SEMGREP_APP_TOKEN` (which makes
+  `semgrep ci` refuse `--config`) is gone, and crates.io versions the lock sync
+  newly locks are held for 24 hours.
+
 ### Added
 
 - **Weighted MSE — `--output-weights W1,W2,...`.** `--cost MSE` / `--cost RMSE`
@@ -112,6 +128,37 @@ section to the released version with its date.
   `tests/scripts/push_step_hardening.bats`, `tests/scripts/bot_push_token.bats`.
 
 ### Changed
+
+- **`neat-core` pin v0.47.16 → v0.47.17: every cost and every aggregate scores
+  on the record-interleaved kernel (NEAT-AI-core#1082).** Only `MSE`/`RMSE` on
+  creatures without aggregates used that kernel before. Forward-only creatures
+  with `MINIMUM`, `MAXIMUM` or `IF` neurons, the other costs and
+  `--output-weights` now use it too. Scores are unchanged, except that
+  `--output-weights` now rounds exactly as plain `MSE` does, which moves its
+  score in the ninth significant digit. No scorer code changed.
+
+- **Dependabot moves the Markdown lint pin to each core release
+  (NEAT-AI-core#1081).** `.github/dependabot.yml` gains a `github-actions` entry
+  that runs weekly, allowed only NEAT-AI-core, with no cooldown for
+  `stSoftwareAU` modules (NEAT-AI-Backpropagation#261); the cargo entry is
+  unchanged. The pin's trailing comment now names the core release the SHA is
+  (`v0.47.15`), so Dependabot rewrites the SHA and the comment together instead
+  of someone editing them by hand. `scripts/check-dependabot-config.sh` now also
+  requires that entry, its NEAT-AI-core-only allow list, its cooldown and the
+  `stSoftwareAU/*` exemption; coverage in
+  `tests/scripts/dependabot_config.bats`.
+
+- **Markdown Lint calls NEAT-AI-core's family action (NEAT-AI-core#1079).**
+  `.github/workflows/markdown-lint.yml` keeps its `Markdown Lint` job, triggers,
+  concurrency, permissions, timeout and draft gate, but its checkout, Node setup
+  and pinned `markdownlint-cli2` install and run are now one step,
+  `stSoftwareAU/NEAT-AI-core/.github/actions/markdown-lint`, pinned to a core
+  commit SHA like every other action (the organisation requires SHA-pinned
+  actions, so moving the family lint forward means moving that SHA), and Node
+  moves from `lts/*` to core's exact patched pin. `.markdownlint-cli2.yaml`
+  still decides what is linted. `scripts/check-markdown-lint-workflow.sh` now
+  requires that step at a 40-character core commit SHA in place of the moved
+  ones; `scripts/check-workflow-action-versions.sh` is unchanged.
 
 - **Ensemble statistics fold allocates per partition, not per record (Issue
   #707).** `EnsembleStats::add_record` reuses one scratch row of member outputs

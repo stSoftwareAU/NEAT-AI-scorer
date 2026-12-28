@@ -139,3 +139,11 @@ EOF
   [ "$status" -eq 0 ]
   [[ "$output" != *"FAIL"* ]]
 }
+
+# NEAT-AI-Discovery#2651 — CodeQL must also scan milestone PRs, not only their
+# rollup into Develop.
+@test "the repository CodeQL workflow gates milestone PRs" {
+  run "$SCRIPT_UNDER_TEST" --workflow "${BATS_TEST_DIRNAME}/../../.github/workflows/codeql.yml"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"FAIL"* ]]
+}

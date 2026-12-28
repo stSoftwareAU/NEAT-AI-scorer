@@ -31,7 +31,7 @@ on:
       - "milestone/**"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: family-sync-${{ github.ref }}
@@ -56,6 +56,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
     steps:
       - name: Refresh
         run: |
@@ -132,6 +134,22 @@ EOF
   run "$CHECK" --workflow "${TMP_DIR}/write-all.yml"
   [ "$status" -ne 0 ]
   [[ "$output" == *"write-all"* ]]
+}
+
+@test "write permission for the whole workflow fails" {
+  write_valid_workflow
+  sed 's/^  contents: read/  contents: write/' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/top-write.yml"
+  run "$CHECK" --workflow "${TMP_DIR}/top-write.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not 'contents: read'"* ]]
+}
+
+@test "a workflow whose pushing job cannot write fails" {
+  write_valid_workflow
+  sed 's/^      contents: write/      contents: read/' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/no-write.yml"
+  run "$CHECK" --workflow "${TMP_DIR}/no-write.yml"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"no job is granted 'contents: write'"* ]]
 }
 
 @test "a push trigger fails — the sync must not commit onto Develop" {
