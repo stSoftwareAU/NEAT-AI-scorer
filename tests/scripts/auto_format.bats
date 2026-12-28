@@ -144,17 +144,11 @@ jobs:
           fi
       - name: Commit and push rustfmt / lock sync fixes
         if: steps.detect.outputs.changed == 'true'
-        env:
-          GH_PAT: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          msg="$(./scripts/auto-format.sh --commit-message)"
-          git commit -am "$msg"
-          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_PAT" | base64 -w0)"
-          git -c http.https://github.com/.extraheader="$AUTH_HEADER" \
-            push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        with:
+          branch: ${{ github.event.pull_request.head.ref }}
+          commit-message: "fmt"
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
 EOF
 }
 
@@ -250,12 +244,11 @@ jobs:
           echo "changed=true" >>"$GITHUB_OUTPUT"
       - name: Commit and push
         if: steps.detect.outputs.changed == 'true'
-        env:
-          GH_PAT: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          git commit -am "fmt"
-          git push
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        with:
+          branch: ${{ github.event.pull_request.head.ref }}
+          commit-message: "fmt"
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
 EOF
   run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
   [ "$status" -ne 0 ]
@@ -344,12 +337,11 @@ jobs:
           echo "changed=true" >>"$GITHUB_OUTPUT"
       - name: Commit and push
         if: steps.detect.outputs.changed == 'true'
-        env:
-          GH_PAT: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          git commit -am "fmt"
-          git push
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        with:
+          branch: ${{ github.event.pull_request.head.ref }}
+          commit-message: "fmt"
+          push-pat: ${{ secrets.GITHUB_TOKEN }}
 EOF
   run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
   [ "$status" -ne 0 ]

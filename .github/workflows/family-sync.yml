@@ -96,7 +96,7 @@ jobs:
           set -euo pipefail
           ./scripts/family-sync.sh
 
-      # `family-pins.sh` runs `cargo update --package neat-core` when it moves
+      # `family-pins.sh` runs `cargo update --workspace` when it moves
       # the pin, so the pinned toolchain has to be on PATH before it runs.
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8  # stable, frozen 2026-05-18
@@ -138,7 +138,7 @@ jobs:
           retention-days: 1
 
   # Holds the push credentials, so it runs none of the scripts above: it takes
-  # their patch, limited to `paths`, and commits it.
+  # their patch, limited to `add-paths`, and commits it.
   commit:
     name: Commit the synced scripts and pin
     needs: family-sync
@@ -156,10 +156,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Mint, commit and push live in the shared action (Issue #641), which
-      # `scripts/check-push-step-hardening.sh` holds to its hardening rules.
+      # NEAT-AI-core's bot-push action owns the mint, commit, rebase and push
+      # for the whole family (NEAT-AI-core#1105).
       - name: Commit and push the refreshed scripts and moved pin
-        uses: ./.github/actions/push-with-app-token
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
         with:
           branch: ${{ github.event.pull_request.head.ref }}
           commit-message: |-
@@ -168,13 +168,12 @@ jobs:
             Closes part of #629, #630 — canonical family-script sync and the
             neat-core release pin refresh.
           patch-artifact: family-sync
-          paths: |
+          add-paths: |
             scripts/runlib.sh
             scripts/family-pins.sh
             scripts/cargo-build-cleanup.sh
             rust_scorer/Cargo.toml
             Cargo.lock
-          rebase: "true"
           app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
