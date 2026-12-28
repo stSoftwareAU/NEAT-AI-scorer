@@ -329,7 +329,7 @@
 #
 # Verified against the v0.44.1 pin (fedfe41) by a clean `cargo build
 # --workspace --all-targets` and the full scorer test suite.
-0.49.2
+0.50.5
 #
 # 0.44.1 -> 0.46.12: acknowledge the two breaking minors presented since 0.44.1
 # (NEAT-AI-core RELEASING.md "Breaking-change log"); neither reaches scorer.
@@ -388,3 +388,11 @@
 #
 # Verified against the v0.49.2 pin by a clean `cargo clippy --workspace
 # --all-targets --all-features -- -D warnings` and the full scorer test suite.
+#
+# 0.49.2 -> 0.50.5: review the breaking 0.50.0 Mish derivative correction
+# (NEAT-AI-core #1103, RELEASING.md "Breaking-change log"). It changes
+# apply_derivative, including negative slopes, with no signature changes.
+# Scorer performs inference only and calls neither apply_derivative nor a
+# training/backprop API, so no scoring migration is needed. Forward Mish
+# activation is unchanged. 0.50.1-0.50.5 are patch releases.
+# Verified with cargo check --workspace --all-targets --locked against v0.50.5.
