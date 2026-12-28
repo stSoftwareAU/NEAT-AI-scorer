@@ -1872,11 +1872,11 @@ gives the repo its own bump trigger:
   `bump-deps.sh`'s 24-hour quarantine).
 - **`neat-core` is ignored.** `scripts/family-pins.sh` owns that release-tag
   pin ([neat-core release pin](#neat-core-release-pin-issue-630)).
-- **The Markdown lint pin follows core releases.** A weekly `github-actions`
-  run, allowed only `stSoftwareAU/NEAT-AI-core*` and with no cooldown for
-  `stSoftwareAU` modules (NEAT-AI-Backpropagation#261), moves
-  `markdown-lint.yml`'s core SHA and its `# vX.Y.Z` comment to each new core
-  release (NEAT-AI-core#1081).
+- **The Markdown lint and Semgrep pins follow core releases.** A weekly
+  `github-actions` run, allowed only `stSoftwareAU/NEAT-AI-core*` and with no
+  cooldown for `stSoftwareAU` modules (NEAT-AI-Backpropagation#261), moves the
+  core SHA and its `# vX.Y.Z` comment in `markdown-lint.yml` and `semgrep.yml`
+  to each new core release (NEAT-AI-core#1081).
 
 Security updates also need the repository's *Dependabot security updates*
 setting turned on; that is a maintainer action in the GitHub UI.
@@ -2191,30 +2191,13 @@ scanner. The workflow is validated by `scripts/check-gitleaks-workflow.sh`
 `tests/scripts/gitleaks_workflow.bats`.
 
 A standalone Semgrep SAST workflow (`.github/workflows/semgrep.yml`,
-Issue #47) runs the official `semgrep/semgrep` container — pinned by
-`sha256:` digest (Issue #102) — on every pull request against any branch.
-The container path is the functional equivalent of the
-`semgrep/semgrep-action` GitHub Action. It is given no `SEMGREP_APP_TOKEN`:
-`semgrep ci` refuses `--config` when that token is set. It passes
-`--no-suppress-errors`, so a scan that crashes fails the check instead of
-passing it. The workflow is validated by
-`scripts/check-semgrep-workflow.sh` (invoked from `quality.sh`) and
-covered end-to-end by `tests/scripts/semgrep_workflow.bats`.
-
-The preferred pin shape carries a **release tag beside that digest** —
-`image: semgrep/semgrep:<version>@sha256:<64-hex>` (Issue #617). The digest
-still decides which bytes run, so the pin is exactly as immutable, but
-Renovate's `github-actions` manager and Dependabot's `docker` ecosystem both
-resolve a bump from the **tag** and then rewrite the digest next to it: a bare
-digest gives them nothing to resolve and is frozen forever. The validator
-therefore accepts a bare `semgrep/semgrep@sha256:<digest>` as a genuine pin but
-emits a non-blocking `WARN` naming the missing tag, and fails a tag-only pin as
-before. The shipped workflow carries that preferred shape —
-`semgrep/semgrep:1.86.0@sha256:a9ea2d56…` (Issue #640), the same bytes the
-bare digest always resolved to, now trackable by an updater. Editing the
-workflow's own `image:` line needs a maintainer — the automation worker's
-credentials carry no `workflow` OAuth scope
-([Human escalation](./CONTRIBUTING.md#human-escalation)).
+Issue #47) scans the repository on every pull request, through NEAT-AI-core's
+family composite action `stSoftwareAU/NEAT-AI-core/.github/actions/semgrep`,
+pinned to a core commit SHA (NEAT-AI-core#1106). The one Semgrep version the
+family runs, its digest and the rule set live in that action, which also fails
+the job when the scan itself crashes. The workflow is validated by
+`scripts/check-semgrep-workflow.sh` (invoked from `quality.sh`) and covered
+end-to-end by `tests/scripts/semgrep_workflow.bats`.
 
 A standalone Markdown Lint workflow
 (`.github/workflows/markdown-lint.yml`, Issue #63) runs
