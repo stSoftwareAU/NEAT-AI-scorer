@@ -14,9 +14,9 @@
 #      job is idempotent — re-running on a clean branch is a no-op.
 #   6. Refuse to push onto a fork's PR branch (the GITHUB_TOKEN cannot
 #      write there anyway; skipping keeps failure messages tidy).
-#   7. Authenticate the push with the org-level ACTIONS_PUSH PAT (with
-#      GITHUB_TOKEN fallback) so bot `synchronize` events re-trigger PR
-#      checks without the "Approve and run" gate (Issue #435).
+#   7. Push through NEAT-AI-core's `bot-push` action with the ACTIONS_PUSH
+#      secret, so bot `synchronize` events re-trigger PR checks without the
+#      "Approve and run" gate (Issue #435, NEAT-AI-core#1105).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -106,15 +106,14 @@ else
   fail "no 'set -euo pipefail' in run: blocks — failures may be swallowed"
 fi
 
-# 8. Bot push must use ACTIONS_PUSH (org PAT) with GITHUB_TOKEN fallback.
-#    A bare GITHUB_TOKEN push attributes the synchronize event to
-#    github-actions[bot] and leaves required checks "awaiting approval"
-#    (Issue #435). Accept either the expression form or a GH_PAT env that
-#    references ACTIONS_PUSH.
-if grep -qE 'secrets\.ACTIONS_PUSH[[:space:]]*\|\|[[:space:]]*secrets\.GITHUB_TOKEN' "$WORKFLOW"; then
-  ok "push authenticates with ACTIONS_PUSH (GITHUB_TOKEN fallback)"
+# 8. The push goes through core's bot-push and hands it ACTIONS_PUSH. A push
+#    made with GITHUB_TOKEN leaves required checks "awaiting approval"
+#    (Issue #435). `check-bot-push-callers.sh` holds the call to the rest.
+if grep -qE '^[[:space:]]*(- )?uses:[[:space:]]*stSoftwareAU/NEAT-AI-core/\.github/actions/bot-push@' "$WORKFLOW" \
+  && grep -qE '^[[:space:]]*push-pat:[[:space:]]*\$\{\{[[:space:]]*secrets\.ACTIONS_PUSH[[:space:]]*\}\}' "$WORKFLOW"; then
+  ok "pushes through bot-push with ACTIONS_PUSH"
 else
-  fail "no 'secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN' — bot pushes will gate PR checks behind Approve and run (Issue #435)"
+  fail "no bot-push step with 'push-pat' from secrets.ACTIONS_PUSH — bot pushes will gate PR checks behind Approve and run (Issue #435)"
 fi
 
 exit "$EXIT_CODE"

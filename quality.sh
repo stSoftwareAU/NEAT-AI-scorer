@@ -106,11 +106,8 @@ echo "🔒 Validating SECURITY.md vulnerability disclosure policy (Issue #177)..
 echo "🪄 Validating auto-format PR workflow (Issue #19)..."
 ./scripts/check-auto-format-workflow.sh
 
-echo "🔑 Validating bot-push workflows use ACTIONS_PUSH (Issue #435)..."
-./scripts/check-bot-push-token.sh
-
-echo "🛡️  Validating PAT-bearing push steps resist in-job poisoning (Issue #497)..."
-./scripts/check-push-step-hardening.sh
+echo "🔑 Validating every workflow pushes through core's bot-push (Issues #435, #497, #498)..."
+./scripts/check-bot-push-callers.sh
 
 echo "🧭 Validating CI job dependency graph (Issue #23)..."
 ./scripts/check-ci-job-graph.sh
