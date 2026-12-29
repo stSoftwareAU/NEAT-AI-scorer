@@ -9,7 +9,7 @@
 # "never fail silently" hazard the house style guards against.
 #
 # The repository already opens its multi-line scripts with `set -euo pipefail`
-# (auto-format.yml, cargo-quality.yml, gitleaks.yml, version-increment.yml). This
+# (auto-format.yml, cargo-quality.yml, version-increment.yml). This
 # guard asserts that convention for the *risk-bearing* block shapes the audit
 # flagged, so a copy-pasted block cannot drift back to the unsafe form:
 #
