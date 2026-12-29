@@ -17,6 +17,12 @@ section to the released version with its date.
 
 ### Security
 
+- **The secret scan now has rules, and is NEAT-AI-core's shared one
+  (NEAT-AI-core#1116).** `.gitleaks.toml` held only an allow-list, which gives
+  gitleaks no rules at all, so the check passed whatever a pull request held. It
+  now takes gitleaks' own rules, and the repository's whole history passes them.
+  gitleaks moves to the family's 8.30.1, and later versions arrive as Dependabot
+  bumps of the action.
 - **The Semgrep check now runs NEAT-AI-core's shared scan (NEAT-AI-core#1106).**
   Semgrep moves from 1.86.0 to the family's 1.175.0, and the scan covers the
   whole repository. Later versions arrive as Dependabot bumps of the action.

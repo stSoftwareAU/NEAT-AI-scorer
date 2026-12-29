@@ -1,3 +1,8 @@
+# Without this gitleaks has no rules, only the allow-list below, and passes
+# everything (NEAT-AI-core#1116).
+[extend]
+  useDefault = true
+
 [allowlist]
   description = "Allowlist for known false positives"
 

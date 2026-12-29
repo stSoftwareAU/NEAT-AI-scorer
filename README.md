@@ -10,7 +10,7 @@ Native **MSE scorer** CLI for NEAT-AI creatures. Shared logic lives in **`neat-c
 |-----------|----------------|
 | `rust_scorer/` | **`training_bin_stream::for_each_read_chunk`** (pipelined on native, same API on wasm) plus **pending + head + compact** (`stream_score.rs`), fused MSE when `forwardOnly` is true; **`float_scan_bench`** uses the same reader for throughput experiments. |
 | `neat-core` (crate) | **`git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v<semver>"`** in `rust_scorer/Cargo.toml` — the pin the [neat-core release pin](#neat-core-release-pin-issue-630) section describes. |
-| `LICENSE`, `.gitleaks.toml` | `origin/Develop` of NEAT-AI |
+| `LICENSE` | `origin/Develop` of NEAT-AI |
 
 ## Build
 
@@ -2166,15 +2166,14 @@ action enters the supply chain, mirroring how `ci.yml` invokes ShellCheck
 end-to-end by `tests/scripts/actionlint_workflow.bats`.
 
 A standalone Gitleaks Secrets Detection workflow
-(`.github/workflows/gitleaks.yml`, Issue #21) runs the pinned
-`gitleaks` binary on every pull request against any branch. The scan is
-scoped to the PR commit range (`origin/<base>..HEAD`) so reviewers see
-only findings introduced by the proposed change. The Gitleaks binary is
-pinned by version **and** SHA256 checksum (bumped together in the same
-PR), so a compromised release asset cannot silently replace the
-scanner. The workflow is validated by `scripts/check-gitleaks-workflow.sh`
-(invoked from `quality.sh`) and covered end-to-end by
-`tests/scripts/gitleaks_workflow.bats`.
+(`.github/workflows/gitleaks.yml`, Issue #21) scans the commits of every
+pull request against any branch, through NEAT-AI-core's family composite action
+`stSoftwareAU/NEAT-AI-core/.github/actions/gitleaks`, pinned to a core commit
+SHA (NEAT-AI-core#1116). The one gitleaks version the family runs and its digest
+live in that action, which also fails the job when it cannot see the pull
+request's commits, or when `.gitleaks.toml` leaves gitleaks without rules. The
+workflow is validated by `scripts/check-core-scan-workflow.sh` (invoked from
+`quality.sh`) and covered end-to-end by `tests/scripts/core_scan_workflow.bats`.
 
 A standalone Semgrep SAST workflow (`.github/workflows/semgrep.yml`,
 Issue #47) scans the repository on every pull request, through NEAT-AI-core's
@@ -2182,8 +2181,8 @@ family composite action `stSoftwareAU/NEAT-AI-core/.github/actions/semgrep`,
 pinned to a core commit SHA (NEAT-AI-core#1106). The one Semgrep version the
 family runs, its digest and the rule set live in that action, which also fails
 the job when the scan itself crashes. The workflow is validated by
-`scripts/check-semgrep-workflow.sh` (invoked from `quality.sh`) and covered
-end-to-end by `tests/scripts/semgrep_workflow.bats`.
+`scripts/check-core-scan-workflow.sh` (invoked from `quality.sh`) and covered
+end-to-end by `tests/scripts/core_scan_workflow.bats`.
 
 A standalone Markdown Lint workflow
 (`.github/workflows/markdown-lint.yml`, Issue #63) runs
@@ -2296,8 +2295,8 @@ lives. The helper is covered by `tests/scripts/workflow_checks_lib.bats`.
 
 The least-privilege `permissions:` rule — the workflow declares a bare top-level
 `permissions:` key and grants `contents: read` — was the same story one step
-earlier: seven validators (the six above plus
-`check-semgrep-workflow.sh`) carried a byte-identical six-line `grep` pair, so
+earlier: seven validators (the six above plus the one that is now
+`check-core-scan-workflow.sh`) carried a byte-identical six-line `grep` pair, so
 any change to the acceptance rule needed seven identical edits. Issue #514
 extracted it into `require_readonly_permissions` in the same library, alongside
 the checkout rule.
@@ -2311,7 +2310,7 @@ flowchart LR
     D[check-dependency-review-workflow.sh] --> L
     E[check-markdown-lint-workflow.sh] --> L
     F[check-sbom-workflow.sh] --> L
-    G["check-semgrep-workflow.sh<br/>(permissions rule only)"] --> L
+    G["check-core-scan-workflow.sh<br/>(permissions rule only)"] --> L
 ```
 
 ## How to bench
