@@ -42,6 +42,8 @@ cargo clippy --all-targets --all-features -- \
   -D clippy::collapsible_if
 cargo build --workspace
 cargo test --workspace --all-features --verbose -- --test-threads=2
+cargo clippy -p rust_scorer --lib --no-default-features -- -D warnings
+cargo test -p rust_scorer --lib --no-default-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 ```
 

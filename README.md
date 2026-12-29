@@ -30,6 +30,8 @@ cargo clippy --all-targets --all-features -- \
   -D clippy::collapsible_if
 cargo build --workspace
 cargo test --workspace --all-features --verbose -- --test-threads=2
+cargo clippy -p rust_scorer --lib --no-default-features -- -D warnings
+cargo test -p rust_scorer --lib --no-default-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 ```
 
@@ -1294,6 +1296,37 @@ clamped on low-RAM machines so compiled-network clones stay within memory).
 `NEAT_SCORER_ACTIVATION_THREADS` overrides that choice, but it is an emergency
 escape hatch, not per-host configuration — see
 [`docs/self-tuning.md`](docs/self-tuning.md).
+
+### Scoring one creature from another Rust program
+
+`one_creature::mean_error` gives one creature's error over a list of training
+files, on the caller's thread alone. The command line instead gives one creature
+the whole host. NEAT-AI's discovery uses the function to score many candidates at
+once, one to a thread, and to stop them when its time is up:
+
+```rust
+use neat_core::{creature::parse_creature_json, training_data::find_bin_files};
+use rust_scorer::cost::CostKind;
+use rust_scorer::one_creature::{Memory, mean_error};
+use std::path::Path;
+
+let creature = parse_creature_json(&std::fs::read_to_string("creature.json").unwrap()).unwrap();
+let files = find_bin_files(Path::new("training_data/")).unwrap();
+// `None` when the closure answered `false` before the last record.
+let error = mean_error(&creature, &files, CostKind::Mse, None, Memory::Cleared, &mut || true);
+```
+
+It reports the error the command line does, for every cost
+(`rust_scorer/tests/one_creature_parity.rs`). `Memory::Kept` carries a recurrent
+creature's state from one record to the next, which the command line can't do.
+
+Such a program needs none of the command line's dependencies, the GPU stack
+among them, so it turns the default `cli` feature off. What is left is the costs
+and `one_creature`:
+
+```toml
+rust_scorer = { git = "https://github.com/stSoftwareAU/NEAT-AI-scorer", rev = "…", default-features = false }
+```
 
 ### Parallel training-data file reads (Issue #529)
 

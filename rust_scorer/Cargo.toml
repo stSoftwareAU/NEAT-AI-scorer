@@ -1,6 +1,6 @@
 [package]
 name = "rust_scorer"
-version = "1.1.140"
+version = "1.1.141"
 edition = "2024"
 # NEAT-AI family floor (NEAT-AI-core#747); keep equal to rust-toolchain.toml.
 rust-version = "1.99"
@@ -23,10 +23,12 @@ path = "src/lib.rs"
 [[bin]]
 name = "rust_scorer"
 path = "src/main.rs"
+required-features = ["cli"]
 
 [[bin]]
 name = "float_scan_bench"
 path = "src/bin/float_scan_bench.rs"
+required-features = ["cli"]
 
 # Per-cost CPU throughput bench (Issue #124). Sister to `float_scan_bench` —
 # drives `accumulate_cost_sum_forward_only_fused` for every supported
@@ -35,6 +37,7 @@ path = "src/bin/float_scan_bench.rs"
 [[bin]]
 name = "cost_scan_bench"
 path = "src/bin/cost_scan_bench.rs"
+required-features = ["cli"]
 
 # Allocator-pressure bench for the pipelined GPU directory path (Issue #202).
 # Counts heap allocations during a multi-chunk `inflight_chunks == 2` run so the
@@ -42,6 +45,7 @@ path = "src/bin/cost_scan_bench.rs"
 [[bin]]
 name = "gpu_pipeline_alloc_bench"
 path = "src/bin/gpu_pipeline_alloc_bench.rs"
+required-features = ["cli"]
 
 # Tree-heavy candidate-batching bench (Issue #574). Scores a batch of IF
 # decision-tree candidates against one generated corpus and reports
@@ -49,6 +53,7 @@ path = "src/bin/gpu_pipeline_alloc_bench.rs"
 [[bin]]
 name = "if_tree_batch_bench"
 path = "src/bin/if_tree_batch_bench.rs"
+required-features = ["cli"]
 
 # Cohort (delta) scoring bench (Issue #683). Scores graft, weight-change and
 # removal cohorts of a production-scale synthetic creature in directory mode and
@@ -56,6 +61,7 @@ path = "src/bin/if_tree_batch_bench.rs"
 [[bin]]
 name = "cohort_bench"
 path = "src/bin/cohort_bench.rs"
+required-features = ["cli"]
 
 # Compaction parity bench (Issue #690). Scores originals and their
 # `neat_core::compact_creature` candidates over one generated full corpus and
@@ -64,6 +70,7 @@ path = "src/bin/cohort_bench.rs"
 [[bin]]
 name = "compaction_bench"
 path = "src/bin/compaction_bench.rs"
+required-features = ["cli"]
 
 # Ensemble accumulation and end-to-end bench (Issue #707). Times the reused-scratch
 # ensemble statistics fold against the pre-change per-record allocation, and
@@ -71,6 +78,7 @@ path = "src/bin/compaction_bench.rs"
 [[bin]]
 name = "ensemble_bench"
 path = "src/bin/ensemble_bench/main.rs"
+required-features = ["cli"]
 
 # Criterion bench harness — see `benches/scoring.rs` and
 # `docs/performance-baseline.md`. Not wired into `quality.sh` (Criterion runs
@@ -80,6 +88,26 @@ path = "src/bin/ensemble_bench/main.rs"
 name = "scoring"
 path = "benches/scoring.rs"
 harness = false
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+# Everything the programs need: the command line, the GPU kernels, directory,
+# cohort and ensemble scoring, and the benches. Without it the library is the
+# costs and `one_creature`, which NEAT-AI's own library calls to score one
+# creature. That library already holds a GPU stack through Discovery, on another
+# release of wgpu, so it must not bring in a second one from here.
+cli = [
+    "dep:bytemuck",
+    "dep:clap",
+    "dep:libc",
+    "dep:pollster",
+    "dep:rayon",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:tempfile",
+    "dep:wgpu",
+]
 
 [dependencies]
 # Pinned to a NEAT-AI-core RELEASE TAG (Issue #630) — no sibling checkout is
@@ -89,21 +117,22 @@ harness = false
 # the resulting `Cargo.lock` change drives the patch bump in
 # `version-increment.yml`. See the README "neat-core release pin" section.
 neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.14" }
-clap = { version = "4", features = ["derive"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1.0.157"
-rayon = "1.12"
+clap = { version = "4", features = ["derive"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
+rayon = { version = "1.12", optional = true }
 # GPU plumbing (Issue #80). Versions mirrored from NEAT-AI-Discovery so the
 # GPU stack stays consistent across repos. Default `wgpu` features include all
 # native backends; opt-in is gated by `--gpu` / `NEAT_SCORER_GPU` so the CPU
 # path is unaffected.
-wgpu = "31"
-pollster = "1.0"
-bytemuck = "1.25"
+wgpu = { version = "31", optional = true }
+pollster = { version = "1.0", optional = true }
+bytemuck = { version = "1.25", optional = true }
 # Host RAM probe for self-tuning defaults (old machines ↔ large Macs).
-libc = "0.2"
+libc = { version = "0.2", optional = true }
 # Exclusively created private scratch directory for `compaction_bench` (Issue #690).
-tempfile = "3"
+tempfile = { version = "3", optional = true }
 
 [dev-dependencies]
+tempfile = "3"
 criterion = { version = "0.8", features = ["html_reports"] }

@@ -31,6 +31,7 @@
 
 use std::fmt;
 
+#[cfg(feature = "cli")]
 use clap::ValueEnum;
 use neat_core::network::CompiledNetwork;
 
@@ -39,11 +40,12 @@ use neat_core::network::CompiledNetwork;
 /// The rendered names must match the TypeScript `BUILT_IN_COST_NAMES`
 /// strings exactly so callers can pass `costName` through unchanged from
 /// the upstream config (`NeatOptions.costName`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "cli", derive(ValueEnum))]
 pub enum CostKind {
     /// Mean Squared Error — current (and default) scoring path.
     #[default]
-    #[value(name = "MSE")]
+    #[cfg_attr(feature = "cli", value(name = "MSE"))]
     Mse,
     /// Root Mean Squared Error (Issue #339). Reuses the MSE squared-error
     /// sum unchanged and differs only in a host-side `sqrt` at finalisation
@@ -51,29 +53,57 @@ pub enum CostKind {
     /// full MSE speed with no new kernel. `sqrt` is monotonic, so the creature
     /// ordering matches [`CostKind::Mse`]; the reported score differs — it is
     /// in the target's own units.
-    #[value(name = "RMSE")]
+    #[cfg_attr(feature = "cli", value(name = "RMSE"))]
     Rmse,
     /// Mean Absolute Error.
-    #[value(name = "MAE")]
+    #[cfg_attr(feature = "cli", value(name = "MAE"))]
     Mae,
     /// Mean Absolute Percentage Error.
-    #[value(name = "MAPE")]
+    #[cfg_attr(feature = "cli", value(name = "MAPE"))]
     Mape,
     /// Mean Squared Logarithmic Error.
-    #[value(name = "MSLE")]
+    #[cfg_attr(feature = "cli", value(name = "MSLE"))]
     Msle,
     /// Hinge loss (margin classifiers).
-    #[value(name = "HINGE")]
+    #[cfg_attr(feature = "cli", value(name = "HINGE"))]
     Hinge,
     /// Cross-entropy (probabilistic classifiers).
-    #[value(name = "CROSS_ENTROPY")]
+    #[cfg_attr(feature = "cli", value(name = "CROSS_ENTROPY"))]
     CrossEntropy,
     /// Categorical error (multi-class top-1 mismatch).
-    #[value(name = "CATEGORICAL_ERROR")]
+    #[cfg_attr(feature = "cli", value(name = "CATEGORICAL_ERROR"))]
     CategoricalError,
 }
 
 impl CostKind {
+    /// Every built-in cost, in declaration order.
+    pub const ALL: [Self; 8] = [
+        Self::Mse,
+        Self::Rmse,
+        Self::Mae,
+        Self::Mape,
+        Self::Msle,
+        Self::Hinge,
+        Self::CrossEntropy,
+        Self::CategoricalError,
+    ];
+
+    /// The cost called `name`, or `None` when no built-in cost has that name.
+    ///
+    /// For callers of the library, which have the name NEAT-AI's options carry
+    /// (`costName`). The command line parses `--cost` with clap instead.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rust_scorer::cost::CostKind;
+    /// assert_eq!(CostKind::from_name("MAPE"), Some(CostKind::Mape));
+    /// assert_eq!(CostKind::from_name("mape"), None);
+    /// ```
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == name)
+    }
+
     /// Stable serialised label as a `&'static str`. Matches the TypeScript
     /// `BUILT_IN_COST_NAMES` strings exactly. Used both by tests/benches and
     /// by Issue #121's `costName` JSON field on `ScoreResult`.
@@ -225,17 +255,7 @@ impl Cost {
     /// Whether there is one weight per output is checked once the creature's
     /// output count is known, by [`accumulate_cost_sum`].
     pub fn weighted(kind: CostKind, output_weights: &'static [f32]) -> Result<Self, String> {
-        if !matches!(kind, CostKind::Mse | CostKind::Rmse) {
-            return Err(format!(
-                "output weights need cost MSE or RMSE; got {}",
-                kind.as_str()
-            ));
-        }
-        if output_weights.is_empty() {
-            return Err("output weights need at least one weight".to_string());
-        }
-        neat_core::validate_output_weights(output_weights, output_weights.len())
-            .map_err(|e| e.to_string())?;
+        check_output_weights(kind, output_weights)?;
         Ok(Self {
             kind,
             output_weights: Some(output_weights),
@@ -272,6 +292,23 @@ impl Cost {
     pub fn finalise_mean(self, error_sum: f64, record_count: usize) -> f64 {
         self.kind.finalise_mean(error_sum, record_count)
     }
+}
+
+/// Refuse output weights that `kind` can't use or that are not positive, finite
+/// numbers. Their count is checked by [`cost_sum`], which knows the outputs.
+pub(crate) fn check_output_weights(kind: CostKind, output_weights: &[f32]) -> Result<(), String> {
+    if !matches!(kind, CostKind::Mse | CostKind::Rmse) {
+        return Err(format!(
+            "output weights need cost MSE or RMSE; got {}",
+            kind.as_str()
+        ));
+    }
+    if output_weights.is_empty() {
+        return Err("output weights need at least one weight".to_string());
+    }
+    neat_core::validate_output_weights(output_weights, output_weights.len())
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// The cost's name, plus "with output weights" when weighted — for messages.
@@ -353,6 +390,28 @@ pub fn accumulate_cost_sum(
     num_outputs: usize,
     forward_only: bool,
 ) -> Result<f64, String> {
+    cost_sum(
+        cost.kind(),
+        cost.output_weights(),
+        network,
+        chunk,
+        input_size,
+        num_outputs,
+        forward_only,
+    )
+}
+
+/// [`accumulate_cost_sum`] for weights that need not live as long as the
+/// program, which is what a caller of the library has.
+pub(crate) fn cost_sum(
+    kind: CostKind,
+    output_weights: Option<&[f32]>,
+    network: &mut CompiledNetwork,
+    chunk: &[f32],
+    input_size: usize,
+    num_outputs: usize,
+    forward_only: bool,
+) -> Result<f64, String> {
     use neat_core::loss;
     // Issue #571: an observation width below one is never accepted — the
     // stride would be meaningless and the loss helpers would silently score
@@ -373,7 +432,7 @@ pub fn accumulate_cost_sum(
             values_per_record
         ));
     }
-    if let Some(weights) = cost.output_weights() {
+    if let Some(weights) = output_weights {
         // `Cost::weighted` admits MSE and RMSE only; RMSE's `sqrt` is applied
         // at finalisation, as for the unweighted sum. neat-core refuses a
         // weight count that does not match `num_outputs`.
@@ -387,7 +446,7 @@ pub fn accumulate_cost_sum(
         )
         .map_err(|e| e.to_string());
     }
-    Ok(match cost.kind() {
+    Ok(match kind {
         // Issue #339: RMSE reuses the MSE squared-error sum unchanged — the
         // only difference is the host-side `sqrt` applied in
         // [`CostKind::finalise_mean`], never here in the per-chunk sum.
@@ -423,10 +482,19 @@ pub fn accumulate_cost_sum(
     })
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "cli"))]
 mod tests {
     use super::*;
     use clap::ValueEnum;
+
+    /// The library's own list of costs is the command line's.
+    #[test]
+    fn every_cost_the_command_line_takes_is_found_by_its_name() {
+        assert_eq!(CostKind::value_variants(), CostKind::ALL);
+        for kind in CostKind::ALL {
+            assert_eq!(CostKind::from_name(kind.as_str()), Some(kind));
+        }
+    }
 
     /// Every TypeScript `BUILT_IN_COST_NAMES` entry must parse via the clap
     /// `ValueEnum` parser production uses. This pins the CLI contract against
