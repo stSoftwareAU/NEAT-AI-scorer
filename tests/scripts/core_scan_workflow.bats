@@ -1,23 +1,25 @@
 #!/usr/bin/env bats
-# Tests for scripts/check-semgrep-workflow.sh — Issue #47.
+# Tests for scripts/check-core-scan-workflow.sh — Issues #21 and #47.
 #
-# NEAT-AI-core#1106: the Semgrep version, its digest, the rule set and the scan
-# itself live in NEAT-AI-core's family composite action, which the workflow
-# calls pinned to a 40-character core commit SHA; the tests for those moved to
-# core.
+# The scanner's version, its digest and the scan itself live in NEAT-AI-core's
+# family composite actions, which `gitleaks.yml` (NEAT-AI-core#1116) and
+# `semgrep.yml` (NEAT-AI-core#1106) call pinned to a 40-character core commit
+# SHA; the tests for those are in core.
 #
-# Exercises the Semgrep workflow validator with synthetic workflow YAML in
-# temporary directories so behaviour (exit codes, reported failures) is
-# verified end-to-end without mutating the real workflow file.
+# Exercises the validator with synthetic workflow YAML in temporary directories
+# so behaviour (exit codes, reported failures) is verified end-to-end without
+# mutating the real workflow files.
 
 load 'test_helper'
 
 setup() {
-  SCRIPT_UNDER_TEST="${BATS_TEST_DIRNAME}/../../scripts/check-semgrep-workflow.sh"
+  SCRIPT_UNDER_TEST="${BATS_TEST_DIRNAME}/../../scripts/check-core-scan-workflow.sh"
   TMP_WF="$(mktemp -d)"
   export TMP_WF
-  cat >"$TMP_WF/semgrep.yml" <<'EOF'
-name: Semgrep
+  local scan
+  for scan in gitleaks semgrep; do
+    cat >"$TMP_WF/$scan.yml" <<EOF
+name: Scan
 
 on:
   pull_request:
@@ -27,12 +29,12 @@ permissions:
   contents: read
 
 jobs:
-  semgrep:
-    name: Semgrep SAST Scanning
+  scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/semgrep@0123456789abcdef0123456789abcdef01234567  # v0.48.5
+      - uses: stSoftwareAU/NEAT-AI-core/.github/actions/$scan@0123456789abcdef0123456789abcdef01234567  # v0.48.5
 EOF
+  done
 }
 
 teardown() {
@@ -40,13 +42,22 @@ teardown() {
 }
 
 run_check() {
-  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/semgrep.yml"
+  run "$SCRIPT_UNDER_TEST" --workflow "$TMP_WF/${1:-semgrep}.yml"
 }
 
-@test "passes on the canonical fixture" {
-  run_check
-  [ "$status" -eq 0 ]
-  [ "$(grep -c '^OK   ' <<<"$output")" -eq 3 ]
+@test "passes on the canonical fixture of each scan" {
+  for scan in gitleaks semgrep; do
+    run_check "$scan"
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^OK   ' <<<"$output")" -eq 3 ]
+  done
+}
+
+@test "fails when the workflow runs the other scan (NEAT-AI-core#1116)" {
+  cp "$TMP_WF/semgrep.yml" "$TMP_WF/gitleaks.yml"
+  run_check gitleaks
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"add a step 'uses: stSoftwareAU/NEAT-AI-core/.github/actions/gitleaks@"* ]]
 }
 
 @test "fails when the workflow is not triggered on pull_request" {
@@ -100,8 +111,10 @@ run_check() {
   assert_unknown_flag_rejected "$SCRIPT_UNDER_TEST"
 }
 
-@test "real repository semgrep workflow satisfies every rule" {
-  run "$SCRIPT_UNDER_TEST"
-  [ "$status" -eq 0 ]
-  [[ "$output" != *"FAIL"* ]]
+@test "the repository's own workflows satisfy every rule" {
+  for scan in gitleaks semgrep; do
+    run "$SCRIPT_UNDER_TEST" --workflow "${BATS_TEST_DIRNAME}/../../.github/workflows/$scan.yml"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"FAIL"* ]]
+  done
 }

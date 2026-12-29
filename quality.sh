@@ -64,11 +64,9 @@ echo "🚧 Gating on unhandled breaking neat-core bump (Issues #252, #630)..."
 # `Cargo.lock`, so it runs everywhere — no sibling clone is involved.
 ./scripts/check-neat-core-version.sh
 
-echo "🔐 Validating Gitleaks workflow hardening (Issue #21)..."
-./scripts/check-gitleaks-workflow.sh
-
-echo "🛡️  Validating Semgrep SAST workflow (Issue #47)..."
-./scripts/check-semgrep-workflow.sh
+echo "🔐 Validating the workflows that run core's shared scans (Issues #21, #47)..."
+./scripts/check-core-scan-workflow.sh --workflow .github/workflows/gitleaks.yml
+./scripts/check-core-scan-workflow.sh --workflow .github/workflows/semgrep.yml
 
 echo "🦀 Validating Cargo Security Audit workflow (Issue #64)..."
 ./scripts/check-cargo-audit-workflow.sh
