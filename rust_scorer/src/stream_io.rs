@@ -95,10 +95,12 @@ pub(crate) type ScoreChunkFn<'a> = dyn FnMut(&mut Vec<f32>, usize) -> Result<(),
 /// path (Issue #202). The GPU worker hands consumed buffers back here so the
 /// I/O thread can swap a recycled buffer into the unpack slot instead of
 /// allocating + copying a fresh `Vec` for every streamed chunk.
+#[cfg(feature = "cli")]
 pub(crate) struct FloatBufPool {
     free: Vec<Vec<f32>>,
 }
 
+#[cfg(feature = "cli")]
 impl FloatBufPool {
     pub(crate) fn new() -> Self {
         Self { free: Vec::new() }
@@ -201,7 +203,7 @@ pub(crate) fn run_io_loop(
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "cli"))]
 mod tests {
     use super::{FloatBufPool, compact_pending_if_needed, run_io_loop, unpack_f32s_le};
     use crate::sampling::{RecordSampler, SampleSpec};

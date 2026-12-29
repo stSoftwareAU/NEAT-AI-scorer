@@ -242,6 +242,7 @@ impl RecordSampler {
     /// Consider the record at the current global index, advance past it, and
     /// return whether it should be scored. Used by the per-record recurrent
     /// path where records are not batched into a flat buffer.
+    #[cfg(feature = "cli")]
     pub(crate) fn keep_next(&mut self) -> bool {
         let keep = self.keeps_index(self.next_index);
         self.next_index += 1;
@@ -296,7 +297,7 @@ impl RecordSampler {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "cli"))]
 mod tests {
     use super::*;
 

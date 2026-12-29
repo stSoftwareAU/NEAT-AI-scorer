@@ -151,6 +151,14 @@ jobs:
       - name: Run tests
         run: cargo test --workspace --all-features --verbose -- --test-threads=2
 
+      # NEAT-AI's library takes `rust_scorer` without its `cli` feature, which
+      # the steps above always turn on.
+      - name: Check the library without the programs
+        run: |
+          set -euo pipefail
+          cargo clippy -p rust_scorer --lib --no-default-features -- -D warnings
+          cargo test -p rust_scorer --lib --no-default-features
+
       - name: Build documentation
         run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 

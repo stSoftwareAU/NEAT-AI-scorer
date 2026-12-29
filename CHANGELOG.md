@@ -36,6 +36,13 @@ section to the released version with its date.
 
 ### Added
 
+- **Scoring one creature from another Rust program (NEAT-AI#4472).**
+  `one_creature::mean_error` gives one creature's error over a list of training
+  files on the caller's thread, stops when told to, and can carry a recurrent
+  creature's state from record to record. The new `cli` feature, on by default,
+  holds what the programs need. With it off, the library leaves out clap, rayon
+  and the GPU stack, so NEAT-AI's own library can hold the scorer. The programs
+  are unchanged.
 - **Weighted MSE — `--output-weights W1,W2,...`.** `--cost MSE` / `--cost RMSE`
   multiply each output's squared error by its weight (mean over outputs, so all
   weights `1` is plain MSE), for multi-horizon forecasts whose outputs sit on

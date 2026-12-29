@@ -86,6 +86,8 @@ canonical_commands=(
   'cargo clippy --all-targets --all-features -- -D warnings -D clippy::filter_next -D clippy::collapsible_if'
   'cargo build --workspace'
   'cargo test --workspace --all-features'
+  'cargo clippy -p rust_scorer --lib --no-default-features -- -D warnings'
+  'cargo test -p rust_scorer --lib --no-default-features'
   'RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps'
 )
 

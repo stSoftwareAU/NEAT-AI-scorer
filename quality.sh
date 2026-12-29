@@ -232,6 +232,10 @@ cargo build --workspace
 echo "🧪 Running tests..."
 cargo test --workspace --all-features -- --test-threads=2
 
+echo "🧩 Checking the library without the programs..."
+cargo clippy -p rust_scorer --lib --no-default-features -- -D warnings
+cargo test -p rust_scorer --lib --no-default-features
+
 echo "📖 Building documentation..."
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 

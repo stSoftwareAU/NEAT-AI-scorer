@@ -104,7 +104,7 @@ prose="$(printf '%s\n' "$section" | grep -v '^|' | flatten)"
 # Doc comment attached to the `RMSE` clap variant in cost.rs.
 rustdoc="$(awk '
   /^[[:space:]]*\/\/\// { buf = buf " " $0; next }
-  /#\[value\(name = "RMSE"\)\]/ { print buf; exit }
+  /value\(name = "RMSE"\)/ { print buf; exit }
   { buf = "" }
 ' "$SOURCE" | flatten)"
 if [[ -z "$rustdoc" ]]; then
