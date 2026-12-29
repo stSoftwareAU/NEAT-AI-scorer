@@ -137,7 +137,7 @@ jobs:
           retention-days: 1
 
   # Holds the push credentials, so it runs none of the scripts above: it takes
-  # their patch, limited to `paths`, and commits it.
+  # their patch, limited to `add-paths`, and commits it.
   commit:
     name: Commit the version bump
     needs: bump
@@ -155,10 +155,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # Mint, commit and push live in the shared action (Issue #641), which
-      # `scripts/check-push-step-hardening.sh` holds to its hardening rules.
+      # NEAT-AI-core's bot-push action owns the mint, commit, rebase and push
+      # for the whole family (NEAT-AI-core#1105).
       - name: Commit and push bump
-        uses: ./.github/actions/push-with-app-token
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
         with:
           branch: ${{ github.event.pull_request.head.ref }}
           commit-message: |-
@@ -166,9 +166,8 @@ jobs:
 
             Closes part of #20 — guarded auto-version increment.
           patch-artifact: version-increment
-          paths: |
+          add-paths: |
             rust_scorer/Cargo.toml
-          rebase: "true"
           app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-          fallback-token: ${{ secrets.ACTIONS_PUSH || secrets.GITHUB_TOKEN }}
+          push-pat: ${{ secrets.ACTIONS_PUSH }}
