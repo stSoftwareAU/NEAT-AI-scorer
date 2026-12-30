@@ -1,6 +1,6 @@
 [package]
 name = "rust_scorer"
-version = "1.1.142"
+version = "1.1.143"
 edition = "2024"
 # NEAT-AI family floor (NEAT-AI-core#747); keep equal to rust-toolchain.toml.
 rust-version = "1.99"
@@ -116,7 +116,7 @@ cli = [
 # and rewrites the tag, the `family-sync` job runs it on every pull request, and
 # the resulting `Cargo.lock` change drives the patch bump in
 # `version-increment.yml`. See the README "neat-core release pin" section.
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.21" }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.50.24" }
 clap = { version = "4", features = ["derive"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1.0.157", optional = true }
