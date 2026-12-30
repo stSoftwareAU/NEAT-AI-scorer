@@ -145,6 +145,10 @@ section to the released version with its date.
 
 ### Changed
 
+- **NEAT-AI-core is now 0.50.24, up from 0.50.21.** It is the version that the
+  other engines take, so that NEAT-AI's library can hold them all with one copy
+  of the core (stSoftwareAU/NEAT-AI#4502). Core now refuses a creature with a
+  connection that leads to an input.
 - **Bot commits go through core's `bot-push` action (NEAT-AI-core#1105).** Auto
   Format, Family Sync and Version Increment called this repository's own
   `.github/actions/push-with-app-token`; they now call the action the whole
