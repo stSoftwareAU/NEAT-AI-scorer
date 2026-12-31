@@ -451,7 +451,7 @@ fn side(
     }
     let unit = complexity_penalty(&components, 1.0)
         .map_err(|e| format!("{which}: cannot compute unit complexity penalty: {e}"))?;
-    let growth = (unit > 0.0).then(|| result.complexity_penalty / unit);
+    let growth = (unit > 0.0).then_some(result.complexity_penalty / unit);
     let summary = SideSummary {
         error: result.error,
         score: result.score,
