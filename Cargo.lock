@@ -802,13 +802,13 @@ dependencies = [
 
 [[package]]
 name = "neat-compact-f32"
-version = "0.50.25"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.25#a8c33603ba8feecd6b4e936b6bc925182314b565"
+version = "0.51.0"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.51.0#6904f8075540e1e98606f15e650686e3c1ab239b"
 
 [[package]]
 name = "neat-core"
-version = "0.50.25"
-source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.50.25#a8c33603ba8feecd6b4e936b6bc925182314b565"
+version = "0.51.0"
+source = "git+https://github.com/stSoftwareAU/NEAT-AI-core?tag=v0.51.0#6904f8075540e1e98606f15e650686e3c1ab239b"
 dependencies = [
  "neat-compact-f32",
  "serde",
@@ -1166,7 +1166,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rust_scorer"
-version = "1.1.144"
+version = "1.1.145"
 dependencies = [
  "bytemuck",
  "clap",
