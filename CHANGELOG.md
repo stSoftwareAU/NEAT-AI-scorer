@@ -145,6 +145,9 @@ section to the released version with its date.
 
 ### Changed
 
+- **NEAT-AI-core is now 0.51.10, up from 0.51.1.** NEAT-AI's library holds every
+  engine with one copy of the core, so the engines move together
+  (stSoftwareAU/NEAT-AI-core#1166).
 - **NEAT-AI-core is now 0.51.0, up from 0.50.25.** It is the version that the
   other engines take, so that NEAT-AI's library can hold them all with one copy
   of the core (stSoftwareAU/NEAT-AI#4653).

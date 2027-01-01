@@ -116,7 +116,7 @@ cli = [
 # and rewrites the tag, the `family-sync` job runs it on every pull request, and
 # the resulting `Cargo.lock` change drives the patch bump in
 # `version-increment.yml`. See the README "neat-core release pin" section.
-neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.51.1" }
+neat-core = { git = "https://github.com/stSoftwareAU/NEAT-AI-core", tag = "v0.51.10" }
 clap = { version = "4", features = ["derive"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1.0.157", optional = true }
