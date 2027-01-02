@@ -24,12 +24,13 @@ use rust_scorer::one_creature::{Memory, mean_error};
 const SAME_GROUPS_TOLERANCE: f64 = 1e-12;
 
 /// The relative difference allowed when the command line splits the records
-/// between two workers. The 1500- and 700-record files split into 750s and 350s,
-/// each leaving 2 records for the scalar kernels: 8 of the 2,201 records change
-/// kernel, each by a few `f32` rounding steps (1.2e-7 relative), so the mean
-/// moves by a few times 8/2201 * 1.2e-7 = 4e-10 before cancellation; at most
-/// 1.7e-10 measured over the costs on aarch64. Leaving one record out would move
-/// the mean by around 1/2201 = 4.5e-4, far outside it.
+/// between two workers. The 1500- and 700-record files split into 750s and
+/// 350s, each leaving 2 records for the single-record kernels: 8 of the 2,201
+/// records change kernel. One `f32` rounding step (1.2e-7 relative) in each
+/// would move the mean by 8/2201 * 1.2e-7 = 4e-10 before cancellation. The
+/// bound is set from the measured difference, at most 1.7e-10 over the costs on
+/// aarch64. Leaving one record out would move the mean by around 1/2201 =
+/// 4.5e-4, far outside it.
 const OTHER_GROUPS_TOLERANCE: f64 = 1e-9;
 
 /// Records of three inputs and two targets, in `0.1` to `0.9` so that every cost
@@ -48,7 +49,9 @@ fn write_corpus(folder: &Path) {
 }
 
 /// The error the command line reports with one file reader and `workers`
-/// activation workers, and whether it split any batch between them.
+/// activation workers, and whether it split any batch between them. The read
+/// size is the default one whatever the host's environment says: a smaller one
+/// would regroup the records too.
 fn command_line_error(
     creature: &Path,
     corpus: &Path,
@@ -58,6 +61,7 @@ fn command_line_error(
     let output = Command::new(env!("CARGO_BIN_EXE_rust_scorer"))
         .env("NEAT_SCORER_FILE_THREADS", "1")
         .env("NEAT_SCORER_ACTIVATION_THREADS", workers.to_string())
+        .env_remove("NEAT_SCORER_READ_BYTES")
         .args(["--cost", cost.as_str()])
         .args([creature, corpus])
         .output()
