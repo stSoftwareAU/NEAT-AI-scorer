@@ -51,6 +51,9 @@ teardown() {
   [[ "$output" == *"neat-core"* ]]
   [[ "$output" == *"#19"* ]]
   [[ "$output" == *"#542"* ]]
+  # A skip marker would leave the bot commit unchecked (Issue #736).
+  run grep -iE '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks: *true' <<<"$first"
+  [ "$status" -eq 1 ]
 }
 
 @test "check-changes exits 1 on a clean working tree" {
@@ -107,7 +110,7 @@ on:
       - Develop
       - "milestone/**"
 permissions:
-  contents: write
+  contents: read
   pull-requests: read
 jobs:
   auto-format:
@@ -144,12 +147,23 @@ jobs:
           fi
       - name: Commit and push rustfmt / lock sync fixes
         if: steps.detect.outputs.changed == 'true'
-        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@abb24d372963153100ef53f6a59fb526aba66614  # v0.51.10
         with:
           branch: ${{ github.event.pull_request.head.ref }}
           commit-message: "fmt"
-          push-pat: ${{ secrets.ACTIONS_PUSH }}
+          allow-github-token: "false"
 EOF
+}
+
+# break_good <sed-program> — the good fixture with one rule broken, then check.
+break_good() {
+  write_good_workflow
+  sed "$1" "$TMP_WF/auto-format.yml" >"$TMP_WF/broken.yml"
+  if cmp -s "$TMP_WF/auto-format.yml" "$TMP_WF/broken.yml"; then
+    echo "mutation changed nothing" >&2
+    return 1
+  fi
+  run "$WF_CHECK" --workflow "$TMP_WF/broken.yml"
 }
 
 @test "workflow validator passes on a well-formed fixture" {
@@ -160,192 +174,51 @@ EOF
 }
 
 @test "workflow validator fails when pull_request trigger is missing" {
-  cat >"$TMP_WF/auto-format.yml" <<'EOF'
-name: Auto Format
-on:
-  push:
-    branches: [Develop]
-permissions:
-  contents: write
-jobs:
-  auto-format:
-    runs-on: ubuntu-latest
-    steps:
-      - run: cargo fmt --all
-EOF
-  run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
+  break_good 's/^  pull_request:/  push:/'
   [ "$status" -ne 0 ]
-  [[ "$output" == *"pull_request"* ]]
+  [[ "$output" == *"no pull_request trigger"* ]]
 }
 
 @test "workflow validator fails when permissions grant more than needed" {
-  cat >"$TMP_WF/auto-format.yml" <<'EOF'
-name: Auto Format
-on:
-  pull_request:
-    branches: [Develop]
-permissions: write-all
-jobs:
-  auto-format:
-    runs-on: ubuntu-latest
-    steps:
-      - run: cargo fmt --all
-EOF
-  run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
+  break_good 's/^permissions:/permissions: write-all/'
   [ "$status" -ne 0 ]
-  [[ "$output" == *"permission"* ]]
+  [[ "$output" == *"'permissions: write-all' grants more than this job needs"* ]]
+}
+
+@test "workflow validator fails when the top-level contents: read is missing" {
+  break_good '/^  contents: read$/d'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"not 'contents: read'"* ]]
 }
 
 @test "workflow validator fails when cargo fmt is not invoked" {
-  cat >"$TMP_WF/auto-format.yml" <<'EOF'
-name: Auto Format
-on:
-  pull_request:
-    branches: [Develop]
-permissions:
-  contents: write
-  pull-requests: read
-jobs:
-  auto-format:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo nothing
-EOF
-  run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
+  break_good '/cargo fmt --all/d'
   [ "$status" -ne 0 ]
-  [[ "$output" == *"cargo fmt"* ]]
+  [[ "$output" == *"no 'cargo fmt --all' invocation"* ]]
 }
 
 @test "workflow validator fails when neat-core lock sync is missing" {
-  cat >"$TMP_WF/auto-format.yml" <<'EOF'
-name: Auto Format
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    branches:
-      - Develop
-permissions:
-  contents: write
-  pull-requests: read
-jobs:
-  auto-format:
-    name: Auto-format Code
-    runs-on: ubuntu-latest
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    steps:
-      - name: Apply cargo fmt
-        run: |
-          set -euo pipefail
-          cargo fmt --all
-      - name: Detect formatting changes
-        id: detect
-        run: |
-          set -euo pipefail
-          echo "changed=true" >>"$GITHUB_OUTPUT"
-      - name: Commit and push
-        if: steps.detect.outputs.changed == 'true'
-        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
-        with:
-          branch: ${{ github.event.pull_request.head.ref }}
-          commit-message: "fmt"
-          push-pat: ${{ secrets.ACTIONS_PUSH }}
-EOF
-  run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
+  break_good '/cargo update -p neat-core/d'
   [ "$status" -ne 0 ]
-  [[ "$output" == *"neat-core"* || "$output" == *"cargo update"* ]]
+  [[ "$output" == *"no 'cargo update -p neat-core'"* ]]
 }
 
 @test "workflow validator fails when the commit step is unconditional" {
-  cat >"$TMP_WF/auto-format.yml" <<'EOF'
-name: Auto Format
-on:
-  pull_request:
-    branches: [Develop]
-permissions:
-  contents: write
-  pull-requests: read
-jobs:
-  auto-format:
-    runs-on: ubuntu-latest
-    steps:
-      - run: cargo fmt --all
-      - name: Commit
-        run: |
-          git commit -am "fmt"
-          git push
-EOF
-  run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
+  break_good '/if: steps\.detect/d'
   [ "$status" -ne 0 ]
-  [[ "$output" == *"conditional"* || "$output" == *"guard"* ]]
+  [[ "$output" == *"commit/push must be conditional"* ]]
 }
 
 @test "workflow validator fails when fork PRs would be pushed to" {
-  cat >"$TMP_WF/auto-format.yml" <<'EOF'
-name: Auto Format
-on:
-  pull_request:
-    branches: [Develop]
-permissions:
-  contents: write
-  pull-requests: read
-jobs:
-  auto-format:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Apply cargo fmt
-        run: cargo fmt --all
-      - name: Detect formatting changes
-        id: detect
-        run: |
-          if ./scripts/auto-format.sh --check-changes; then
-            echo "changed=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >>"$GITHUB_OUTPUT"
-          fi
-      - name: Commit
-        if: steps.detect.outputs.changed == 'true'
-        run: git commit -am "fmt" && git push
-EOF
-  run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
+  break_good '/head\.repo\.full_name/d'
   [ "$status" -ne 0 ]
-  [[ "$output" == *"fork"* || "$output" == *"head.repo"* ]]
+  [[ "$output" == *"no head.repo check"* ]]
 }
 
-@test "workflow validator fails when ACTIONS_PUSH push token is missing" {
-  cat >"$TMP_WF/auto-format.yml" <<'EOF'
-name: Auto Format
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-permissions:
-  contents: write
-jobs:
-  auto-format:
-    runs-on: ubuntu-latest
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    steps:
-      - uses: actions/checkout@v4
-      - name: Apply cargo fmt
-        run: |
-          set -euo pipefail
-          cargo fmt --all
-      - name: Detect formatting changes
-        id: detect
-        run: |
-          set -euo pipefail
-          echo "changed=true" >>"$GITHUB_OUTPUT"
-      - name: Commit and push
-        if: steps.detect.outputs.changed == 'true'
-        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
-        with:
-          branch: ${{ github.event.pull_request.head.ref }}
-          commit-message: "fmt"
-          push-pat: ${{ secrets.GITHUB_TOKEN }}
-EOF
-  run "$WF_CHECK" --workflow "$TMP_WF/auto-format.yml"
+@test "workflow validator fails when the push does not go through bot-push" {
+  break_good 's|uses: stSoftwareAU/.*|run: git push|'
   [ "$status" -ne 0 ]
-  [[ "$output" == *"ACTIONS_PUSH"* || "$output" == *"Approve and run"* ]]
+  [[ "$output" == *"no bot-push step"* ]]
 }
 
 @test "real repository auto-format workflow validates cleanly" {

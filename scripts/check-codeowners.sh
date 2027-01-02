@@ -2,7 +2,7 @@
 # Validate the repository CODEOWNERS file (Issue #176).
 #
 # The repository ships privileged GitHub Actions workflows — `auto-format.yml`
-# and its siblings hold a non-GITHUB_TOKEN secret (`ACTIONS_PUSH`). Without a
+# and its siblings hold the push App's private key. Without a
 # CODEOWNERS rule covering `.github/workflows/`, a single account could
 # self-approve a workflow edit that exfiltrates that secret or weakens a
 # security gate. A CODEOWNERS rule over the workflow directory forces a

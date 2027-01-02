@@ -35,7 +35,7 @@ cargo test -p rust_scorer --lib --no-default-features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 ```
 
-Requires **shellcheck**, **cargo-deny** (`cargo install cargo-deny --locked`), **codespell** (`pip install --user codespell`, used by `scripts/spell-check.sh`), and optionally **cargo-edit** for the **opt-in** upgrade step in `./quality.sh`.
+Requires **shellcheck**, **cargo-deny** (`cargo install cargo-deny --locked`), **codespell** (`pip install --user codespell`, used by `scripts/spell-check.sh`), **python3** with **PyYAML** (used by `scripts/check-bot-push-callers.sh`), and optionally **cargo-edit** for the **opt-in** upgrade step in `./quality.sh`.
 
 ### Canonical `runlib.sh` and the family sync (Issue #629)
 
@@ -1967,42 +1967,85 @@ the workflow itself is validated by `scripts/check-auto-format-workflow.sh`
 
 #### Bot-push credential — repo-scoped installation token (Issue #498)
 
-The bot jobs commit and push through NEAT-AI-core's shared `bot-push` action
-(NEAT-AI-core#1105), which mints the push credential per run: a GitHub App
-installation token narrowed to `permission-contents: write` on **this
-repository only**, expiring within the hour and revoked by the action's post
-step. That replaces the organisation-level `ACTIONS_PUSH` PAT as the primary
-credential — the PAT is long-lived and org-scoped, so anything that reached it
-stepped up from single-repo write access to write access on every repository
-in the organisation. Pushes stay attributed to a trusted non-`GITHUB_TOKEN`
-identity, so the Issue #435 "Approve and run" behaviour is unchanged.
+The bot jobs (`auto-format.yml`, `family-sync.yml` and `version-increment.yml`)
+commit and push through NEAT-AI-core's shared `bot-push` action
+(NEAT-AI-core#1105), pinned to a core commit that Dependabot moves. The only
+push credential is a GitHub App installation token minted on each run: **this
+repository only**, `contents: write`, expiring within an hour and revoked by the
+mint action's post step. The workflows set `allow-github-token: "false"` and
+pass no other token, so the `commit` jobs themselves hold only `contents: read`.
 
 ```mermaid
 flowchart LR
-    A[PR push] --> B{"App secrets set?"}
-    B -->|yes| C["Mint installation token<br/>contents: write, this repo, &lt;1h"]
-    B -->|no| D["Fallback:<br/>ACTIONS_PUSH PAT → GITHUB_TOKEN"]
-    C --> E[Commit and push step]
-    D --> E
-    E --> F["synchronize event —<br/>PR checks run unblocked"]
-    C -.->|post step| G[Token revoked]
+    A[PR push] --> B{"Change to push?"}
+    B -->|no| S[commit job skipped]
+    B -->|yes| C{"App secrets available?"}
+    C -->|no| F["Job fails, nothing pushed<br/>(Dependabot run: warning, job passes)"]
+    C -->|yes| D{"App grants the token?"}
+    D -->|no| G["Mint step fails,<br/>nothing pushed"]
+    D -->|yes| E["Commit and push:<br/>synchronize event, PR checks run"]
+    E -.->|post step| H[Token revoked]
 ```
 
-The App requires an organisation admin to create it and store two secrets:
+The App needs two secrets:
 
 | Secret                          | Value                                        |
 | ------------------------------- | -------------------------------------------- |
 | `ACTIONS_PUSH_APP_CLIENT_ID`    | The App's client ID                           |
 | `ACTIONS_PUSH_APP_PRIVATE_KEY`  | The App's PEM private key                     |
 
-Install the App on this repository only, with the `Contents: Read and write`
-repository permission. Until both secrets exist the mint step is skipped, and
-the push falls back to `ACTIONS_PUSH`, then to `GITHUB_TOKEN` — so the
-workflows keep working unchanged in the meantime. A fine-grained PAT limited
-to this single repository, stored as `ACTIONS_PUSH`, is the lower-effort
-alternative to the App. The policy is validated by
-`scripts/check-bot-push-callers.sh` (invoked from `quality.sh`) and covered by
-`tests/scripts/bot_push_callers.bats`.
+**Setup.** An organisation admin creates the App, installs it on this
+repository only with the `Contents: Read and write` repository permission, and
+stores both secrets. There is no personal access token alternative. Neither
+secret was set for this repository as of 2 January 2027.
+
+When a run has a change to push:
+
+| Situation                   | Outcome                                                        |
+| --------------------------- | -------------------------------------------------------------- |
+| Secrets missing             | `bot-push` fails with `No push credential`; nothing is pushed  |
+| App refuses the token       | The mint step fails; nothing is pushed                         |
+| Run started by Dependabot   | GitHub withholds Actions secrets, so the change is left out with a warning and the job passes |
+
+The mint action retries on network errors and 5xx responses. With nothing to
+push, the `commit` job is skipped. The `commit` jobs are not themselves required
+checks in the `Develop` ruleset, so a failed one shows red on the PR but does not
+by itself block the merge.
+
+**Recovery without the App.** Put the change in your own push, so the bot has
+nothing left to commit (on a milestone branch, use that PR's base in place of
+`origin/Develop`):
+
+```bash
+./scripts/family-sync.sh
+./scripts/family-pins.sh
+./scripts/version-increment.sh --run --manifest rust_scorer/Cargo.toml --base-ref origin/Develop
+cargo update -p neat-core
+cargo fmt --all
+```
+
+Then commit and push.
+
+**Why not `GITHUB_TOKEN`.** A push made with it starts no checks, or leaves them
+waiting for an "Approve and run" click (Issue #435).
+
+`scripts/check-bot-push-callers.sh` (invoked from `quality.sh`, covered by
+`tests/scripts/bot_push_callers.bats`) parses the workflow YAML and refuses:
+
+* a workflow it cannot parse;
+* any workflow that reads `secrets.ACTIONS_PUSH` or all secrets;
+* the App secrets anywhere outside the `bot-push` step;
+* a caller with a push of its own, a `push-pat`, or `allow-github-token` other
+  than `"false"`;
+* a write scope on any job of a bot workflow; an environment or a stored
+  checkout credential on the pushing job;
+* a `bot-push` call missing an App secret, a patch or its paths, or not pinned
+  to a commit SHA;
+* `continue-on-error` on the push step or its job, or `if:` on the push step;
+* a skip-CI marker in the commit message;
+* a bot workflow not started by `pull_request`;
+* a workflow that starts on `opened` but not `synchronize`, which would leave a
+  bot commit unchecked.
 
 #### Scripts and the push credential never share a job (Issue #497)
 
@@ -2010,7 +2053,7 @@ The bot jobs execute scripts checked out from the **PR head branch**, and
 `family-sync` runs ones fetched from NEAT-AI-core moments earlier. In one job
 with the push credential, such a script can poison the later push step: append
 a `PATH` override to `$GITHUB_ENV` so `git` resolves to a planted binary, or
-write a `.git/hooks/pre-commit` that runs with `$GH_PAT` in scope.
+write a `.git/hooks/pre-commit` that runs with the push token in scope.
 
 So the scripts and the credential never share a job:
 
@@ -2027,7 +2070,7 @@ names, runs no repository script, and pushes.
 The push step's own hardening — an absolute `git` path, hooks off, the
 credential masked — belongs to core's action and is tested there. `scripts/check-bot-push-callers.sh` holds each
 caller here to its side: no push of its own, the action pinned to a commit, the
-App secrets and `ACTIONS_PUSH` passed, and a patch with the paths it may
+App secrets passed to that step alone, and a patch with the paths it may
 change. An unreachable GitHub or a refused push fails the job.
 
 `scripts/check-family-sync-workflow.sh` also requires that push step's
@@ -2218,8 +2261,8 @@ release (NEAT-AI-core#1081).
 `.github/CODEOWNERS` designates the `@stSoftwareAU/developers` maintainers
 team as the owner of the repository, with explicit rules over `.github/` and
 `.github/workflows/`. The workflow directory is **privileged**: `auto-format.yml`
-and its siblings hold a non-`GITHUB_TOKEN` secret (`ACTIONS_PUSH`), so an unreviewed
-edit there could exfiltrate that secret or weaken a security gate. When a
+and its siblings hold the push App's private key (`ACTIONS_PUSH_APP_PRIVATE_KEY`),
+so an unreviewed edit there could exfiltrate that secret or weaken a security gate. When a
 branch-protection rule on `Develop` requires owner review, GitHub auto-requests
 a maintainer's review on any change a CODEOWNERS rule matches — closing the
 self-approval path for workflow edits.
@@ -2261,7 +2304,7 @@ uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1  
 
 The SHA is the supply-chain pin (Issue #100) — it stops a compromised
 maintainer or re-tagged ref from silently re-executing under workflows
-with `contents: write` and `GITHUB_TOKEN` access. The trailing comment
+with `GITHUB_TOKEN` write scopes or the push App's private key. The trailing comment
 keeps bumps reviewable: the SHA changes, the version label tells the
 reviewer what the bump is. **Bump protocol:** resolve the new SHA from
 the upstream tag (`gh api repos/<owner>/<repo>/git/ref/tags/vN`), update

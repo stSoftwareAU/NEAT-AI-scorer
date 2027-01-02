@@ -17,6 +17,13 @@ section to the released version with its date.
 
 ### Security
 
+- **The bot jobs push only with a repository-scoped App token (Issue #736).**
+  Auto Format, Family Sync and Version Increment no longer pass the long-lived
+  `ACTIONS_PUSH` token to `bot-push`, never fall back to `GITHUB_TOKEN`, and
+  their `commit` jobs hold only `contents: read`. A run with a change to push
+  and no usable App token fails and pushes nothing (a Dependabot run leaves the
+  change out with a warning). The App must be installed on this repository and
+  both of its secrets set before the bots can push again.
 - **The secret scan now has rules, and is NEAT-AI-core's shared one
   (NEAT-AI-core#1116).** `.gitleaks.toml` held only an allow-list, which gives
   gitleaks no rules at all, so the check passed whatever a pull request held. It

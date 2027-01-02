@@ -15,9 +15,9 @@
 # hours old by `scripts/family-pins.sh --hold-fresh`; the family's own releases
 # are never held.
 #
-# Permissions are scoped to the minimum. The job that runs the scripts can only
-# read the repository and is given no secret; the `commit` job has
-# `contents: write`, runs none of them, and commits their patch.
+# Permissions are scoped to the minimum: both jobs' GITHUB_TOKEN can only read.
+# The job that runs the scripts is given no secret; the `commit` job runs none
+# of them and pushes their patch with a short-lived GitHub App token.
 name: Auto Format
 
 on:
@@ -44,8 +44,8 @@ jobs:
     name: Auto-format Code
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Skip forks — neither GITHUB_TOKEN nor ACTIONS_PUSH can push to a
-    # fork's branch. Formatting on fork PRs is the author's responsibility.
+    # Skip forks — they get no App secrets, so nothing can push to a fork's
+    # branch. Formatting on fork PRs is the author's responsibility.
     if: (github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     outputs:
       changed: ${{ steps.detect.outputs.changed }}
@@ -122,7 +122,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     steps:
       # The commit the patch was made from; the push rebases it onto the branch.
       - name: Checkout the patched commit
@@ -134,8 +134,10 @@ jobs:
 
       # NEAT-AI-core's bot-push action owns the mint, commit, rebase and push
       # for the whole family (NEAT-AI-core#1105).
+      # The App token is the only push credential: without it the step fails
+      # rather than use GITHUB_TOKEN, whose commits start no checks (Issue #736).
       - name: Commit and push rustfmt / lock sync fixes
-        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@abb24d372963153100ef53f6a59fb526aba66614  # v0.51.10
         with:
           branch: ${{ github.event.pull_request.head.ref }}
           commit-message: ${{ needs.auto-format.outputs.commit_message }}
@@ -145,4 +147,4 @@ jobs:
             Cargo.lock
           app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-          push-pat: ${{ secrets.ACTIONS_PUSH }}
+          allow-github-token: "false"

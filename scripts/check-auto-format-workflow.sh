@@ -4,19 +4,19 @@
 # The auto-format workflow must:
 #   1. Run on `pull_request` events only — formatting / lock fixes push back
 #      to the PR branch, which is meaningless for `push` / scheduled events.
-#   2. Declare minimal permissions: `contents: write` is required to push,
-#      nothing beyond what the job needs should be granted (in particular
-#      not `write-all` or scopes the workflow doesn't use).
+#   2. Declare minimal permissions: a top-level `contents: read`, never
+#      `write-all` — the App token pushes, so GITHUB_TOKEN only reads (Issue
+#      #736). `check-bot-push-callers.sh` owns the no-write rule for every job.
 #   3. Invoke `cargo fmt --all` to produce the formatting fixes.
 #   4. Invoke `cargo update -p neat-core` so Cargo.lock tracks the pinned
 #      NEAT-AI-core release tag (Issues #542, #630).
 #   5. Gate the commit/push step behind a change-detection output so the
 #      job is idempotent — re-running on a clean branch is a no-op.
-#   6. Refuse to push onto a fork's PR branch (the GITHUB_TOKEN cannot
-#      write there anyway; skipping keeps failure messages tidy).
-#   7. Push through NEAT-AI-core's `bot-push` action with the ACTIONS_PUSH
-#      secret, so bot `synchronize` events re-trigger PR checks without the
-#      "Approve and run" gate (Issue #435, NEAT-AI-core#1105).
+#   6. Refuse to push onto a fork's PR branch (fork runs get no App secrets;
+#      skipping keeps failure messages tidy).
+#   7. Use strict bash in the run: blocks.
+#   8. Push through NEAT-AI-core's `bot-push` action (NEAT-AI-core#1105).
+#      `check-bot-push-callers.sh` owns the credential rules for that call.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,14 +49,24 @@ else
   fail "no pull_request trigger — auto-format must only run on PRs"
 fi
 
-# 2. Minimal permissions. `contents: write` is the one scope required to
-#    push. Reject `write-all`, or any scope we don't expect.
-if grep -qE '^[[:space:]]*permissions:[[:space:]]*write-all' "$WORKFLOW"; then
-  fail "'permissions: write-all' grants more than this job needs (use contents: write)"
-elif grep -qE '^[[:space:]]*contents:[[:space:]]*write' "$WORKFLOW"; then
-  ok "minimal write permission (contents: write) present"
+# Comment lines removed: prose must neither satisfy nor trip rules 2 and 8.
+BODY="$(grep -vE '^[[:space:]]*#' "$WORKFLOW" || true)"
+
+# 2. Minimal permissions. Reject a top-level `write-all`, and require the
+#    top-level block to be `contents: read`.
+TOP_PERMISSIONS="$(
+  awk '
+    /^permissions:/ { inside = 1; next }
+    inside && /^[^[:space:]]/ { inside = 0 }
+    inside { print }
+  ' <<<"$BODY"
+)"
+if grep -qE '^permissions:[[:space:]]*write-all' <<<"$BODY"; then
+  fail "'permissions: write-all' grants more than this job needs (use contents: read)"
+elif ! grep -qE '^[[:space:]]+contents:[[:space:]]*read[[:space:]]*(#.*)?$' <<<"$TOP_PERMISSIONS"; then
+  fail "the top-level permissions block is not 'contents: read'"
 else
-  fail "no 'contents: write' permission — the job cannot push rustfmt fixes"
+  ok "top-level permissions are contents: read"
 fi
 
 # 3. cargo fmt invocation present. Require `--all` so the whole workspace is
@@ -106,14 +116,12 @@ else
   fail "no 'set -euo pipefail' in run: blocks — failures may be swallowed"
 fi
 
-# 8. The push goes through core's bot-push and hands it ACTIONS_PUSH. A push
-#    made with GITHUB_TOKEN leaves required checks "awaiting approval"
-#    (Issue #435). `check-bot-push-callers.sh` holds the call to the rest.
-if grep -qE '^[[:space:]]*(- )?uses:[[:space:]]*stSoftwareAU/NEAT-AI-core/\.github/actions/bot-push@' "$WORKFLOW" \
-  && grep -qE '^[[:space:]]*push-pat:[[:space:]]*\$\{\{[[:space:]]*secrets\.ACTIONS_PUSH[[:space:]]*\}\}' "$WORKFLOW"; then
-  ok "pushes through bot-push with ACTIONS_PUSH"
+# 8. The push goes through core's bot-push. The credential rules for that call
+#    have one owner, `check-bot-push-callers.sh`.
+if grep -qE '^[[:space:]]*(- )?uses:[[:space:]]*stSoftwareAU/NEAT-AI-core/\.github/actions/bot-push@' <<<"$BODY"; then
+  ok "pushes through bot-push"
 else
-  fail "no bot-push step with 'push-pat' from secrets.ACTIONS_PUSH — bot pushes will gate PR checks behind Approve and run (Issue #435)"
+  fail "no bot-push step — the push must go through NEAT-AI-core's bot-push action"
 fi
 
 exit "$EXIT_CODE"

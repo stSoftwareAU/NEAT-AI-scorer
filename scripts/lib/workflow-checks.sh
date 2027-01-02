@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared workflow-validation helpers (Issues #511, #514).
 #
 # Sourced by the per-workflow validators under `scripts/`. It carries rules that
