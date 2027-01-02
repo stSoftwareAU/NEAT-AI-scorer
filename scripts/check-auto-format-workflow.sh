@@ -4,16 +4,16 @@
 # The auto-format workflow must:
 #   1. Run on `pull_request` events only — formatting / lock fixes push back
 #      to the PR branch, which is meaningless for `push` / scheduled events.
-#   2. Declare minimal permissions: a top-level `contents: read`, and no
-#      `write` scope (nor `write-all`) anywhere — the App token pushes, so
-#      GITHUB_TOKEN only reads (Issue #736).
+#   2. Declare minimal permissions: a top-level `contents: read`, never
+#      `write-all` — the App token pushes, so GITHUB_TOKEN only reads (Issue
+#      #736). `check-bot-push-callers.sh` owns the no-write rule for every job.
 #   3. Invoke `cargo fmt --all` to produce the formatting fixes.
 #   4. Invoke `cargo update -p neat-core` so Cargo.lock tracks the pinned
 #      NEAT-AI-core release tag (Issues #542, #630).
 #   5. Gate the commit/push step behind a change-detection output so the
 #      job is idempotent — re-running on a clean branch is a no-op.
-#   6. Refuse to push onto a fork's PR branch (the GITHUB_TOKEN cannot
-#      write there anyway; skipping keeps failure messages tidy).
+#   6. Refuse to push onto a fork's PR branch (fork runs get no App secrets;
+#      skipping keeps failure messages tidy).
 #   7. Use strict bash in the run: blocks.
 #   8. Push through NEAT-AI-core's `bot-push` action (NEAT-AI-core#1105).
 #      `check-bot-push-callers.sh` owns the credential rules for that call.
@@ -52,8 +52,8 @@ fi
 # Comment lines removed: prose must neither satisfy nor trip rules 2 and 8.
 BODY="$(grep -vE '^[[:space:]]*#' "$WORKFLOW" || true)"
 
-# 2. Minimal permissions. Reject `write-all` or any `write` scope, and require
-#    the top-level block to be `contents: read`.
+# 2. Minimal permissions. Reject a top-level `write-all`, and require the
+#    top-level block to be `contents: read`.
 TOP_PERMISSIONS="$(
   awk '
     /^permissions:/ { inside = 1; next }
@@ -61,14 +61,12 @@ TOP_PERMISSIONS="$(
     inside { print }
   ' <<<"$BODY"
 )"
-if grep -qE '^[[:space:]]*permissions:[[:space:]]*write-all' <<<"$BODY"; then
+if grep -qE '^permissions:[[:space:]]*write-all' <<<"$BODY"; then
   fail "'permissions: write-all' grants more than this job needs (use contents: read)"
-elif grep -qE "^[[:space:]]+[a-z-]+:[[:space:]]*[\"']?write[\"']?[[:space:]]*(#.*)?\$|permissions:[[:space:]]*\{.*write" <<<"$BODY"; then
-  fail "a scope is granted write — the App token pushes, so read is enough"
 elif ! grep -qE '^[[:space:]]+contents:[[:space:]]*read[[:space:]]*(#.*)?$' <<<"$TOP_PERMISSIONS"; then
   fail "the top-level permissions block is not 'contents: read'"
 else
-  ok "read-only permissions (contents: read, no write scope)"
+  ok "top-level permissions are contents: read"
 fi
 
 # 3. cargo fmt invocation present. Require `--all` so the whole workspace is

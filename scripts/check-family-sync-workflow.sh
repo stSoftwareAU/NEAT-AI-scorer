@@ -9,9 +9,10 @@
 #      PR is not silently unsynced.
 #   3. Declare a `family-sync` job — the name the fleet's workflow audit and
 #      this repository's docs both refer to.
-#   4. Declare minimal permissions: a top-level `contents: read`, and no job
-#      granted any `write` scope — the App token pushes, so the job that runs
-#      the freshly fetched scripts never holds a token that can write (#736).
+#   4. Declare minimal permissions: a top-level `contents: read`, never
+#      `write-all` — the job that runs the freshly fetched scripts must not
+#      inherit a token that can write (#736). `check-bot-push-callers.sh` owns
+#      the no-write rule for every job.
 #   5. Invoke `scripts/family-sync.sh`, which owns the fetch/compare/write
 #      contract and fails non-zero on a fetch error.
 #   6. Gate the commit/push step behind a change-detection output so a branch
@@ -82,7 +83,7 @@ else
 fi
 
 # 4. Minimal permissions. The top-level `permissions:` block sets the default
-#    token; no job may then widen it.
+#    token.
 TOP_PERMISSIONS="$(
   awk '
     /^permissions:/ { print; inside = 1; next }
@@ -96,11 +97,8 @@ elif printf '%s\n' "$TOP_PERMISSIONS" | grep -qE '^permissions:[[:space:]]*write
   fail "'permissions: write-all' grants more than this job needs (use contents: read)"
 elif ! printf '%s\n' "$TOP_PERMISSIONS" | grep -qE '^[[:space:]]+contents:[[:space:]]*read[[:space:]]*$'; then
   fail "the top-level permissions block is not 'contents: read' — every job would inherit more, the one running the fetched scripts included"
-elif grep -vE '^[[:space:]]*#' "$WORKFLOW" \
-  | grep -qE "^[[:space:]]+[a-z-]+:[[:space:]]*[\"']?write(-all)?[\"']?[[:space:]]*(#.*)?\$|permissions:[[:space:]]*\{.*write"; then
-  fail "a job is granted write — the App token pushes, so read is enough"
 else
-  ok "no job is granted write — the App token pushes"
+  ok "top-level permissions are contents: read"
 fi
 
 # 5. The fetch/compare/write contract lives in the script, not in the YAML.

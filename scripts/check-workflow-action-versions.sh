@@ -6,7 +6,8 @@
 #   * Supply-chain defence (Issue #100). A `uses: foo/bar@v1` line resolves
 #     to whatever commit the tag currently points at; a compromised maintainer
 #     can re-push the tag to a malicious SHA and silently re-execute under
-#     this repo's workflow privileges (`contents: write`, `GITHUB_TOKEN`).
+#     this repo's workflow privileges (`GITHUB_TOKEN` write scopes, the push
+#     App's private key).
 #     Pinning every `uses:` to a 40-character commit SHA freezes the action
 #     to a specific reviewed commit. Bumps then become explicit, reviewable
 #     changes in PRs.

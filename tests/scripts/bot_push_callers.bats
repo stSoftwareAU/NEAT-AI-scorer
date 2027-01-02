@@ -30,7 +30,10 @@ teardown() {
 # mutate <workflow> <sed-program> — rewrite one copied workflow, then check.
 mutate() {
   sed -E "$2" "$SHIPPED/$1" >"$TMP_WF/$1"
-  ! cmp -s "$SHIPPED/$1" "$TMP_WF/$1"
+  if cmp -s "$SHIPPED/$1" "$TMP_WF/$1"; then
+    echo "mutation changed nothing" >&2
+    return 1
+  fi
   run "$CHECK" --workflows-dir "$TMP_WF"
 }
 
@@ -226,6 +229,22 @@ rejects() {
   rejects version-increment.yml "job 'commit' gives GITHUB_TOKEN write access, or declares no permissions"
 }
 
+@test "contents: write on the script job of auto-format fails" {
+  replace auto-format.yml $'    name: Auto-format Code\n' $'    name: Auto-format Code\n    permissions:\n      contents: write\n'
+  rejects auto-format.yml "job 'auto-format' gives GITHUB_TOKEN write access, or declares no permissions"
+}
+
+@test "a quoted write-all on the script job of family-sync fails" {
+  local name='    name: Sync canonical family scripts and move the neat-core pin'
+  replace family-sync.yml "$name"$'\n' "$name"$'\n    permissions: "write-all"\n'
+  rejects family-sync.yml "job 'family-sync' gives GITHUB_TOKEN write access, or declares no permissions"
+}
+
+@test "a split flow mapping granting write to the guard job fails" {
+  replace version-increment.yml $'    name: Version Bump Guard\n' $'    name: Version Bump Guard\n    permissions: {\n      "contents": write }\n'
+  rejects version-increment.yml "job 'guard' gives GITHUB_TOKEN write access, or declares no permissions"
+}
+
 @test "continue-on-error on the push step fails" {
   replace version-increment.yml "$BOT_STEP" "$BOT_STEP"$'\n        continue-on-error: true'
   rejects version-increment.yml "sets continue-on-error — a failed push would look green"
@@ -281,6 +300,21 @@ rejects() {
   rejects version-increment.yml "carries its own push"
 }
 
+@test "a git push ending a condition fails" {
+  replace version-increment.yml "          set -euo pipefail" $'          set -euo pipefail\n          if ! git push; then exit 1; fi'
+  rejects version-increment.yml "carries its own push"
+}
+
+@test "a git push in a subshell fails" {
+  replace version-increment.yml "          set -euo pipefail" $'          set -euo pipefail\n          (git push)'
+  rejects version-increment.yml "carries its own push"
+}
+
+@test "setting push.default passes" {
+  replace version-increment.yml "          set -euo pipefail" $'          set -euo pipefail\n          git config push.default simple'
+  [ "$status" -eq 0 ]
+}
+
 @test "an unparsable workflow fails closed" {
   printf 'name: [broken\n' >"$TMP_WF/broken.yml"
   run "$CHECK" --workflows-dir "$TMP_WF"
@@ -324,6 +358,15 @@ rejects() {
   run env PATH="$TMP_WF/stub:$PATH" "$CHECK" --workflows-dir "$SHIPPED"
   [ "$status" -ne 0 ]
   [[ "$output" == *"needs python3 with PyYAML"* ]]
+}
+
+@test "a parser that crashes fails loud" {
+  mkdir "$TMP_WF/stub"
+  printf '#!/bin/sh\n[ "$1" = "-c" ] && exit 0\nexit 1\n' >"$TMP_WF/stub/python3"
+  chmod +x "$TMP_WF/stub/python3"
+  run env PATH="$TMP_WF/stub:$PATH" "$CHECK" --workflows-dir "$SHIPPED"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the python3 with PyYAML parser failed"* ]]
 }
 
 @test "a missing workflows directory fails loud" {

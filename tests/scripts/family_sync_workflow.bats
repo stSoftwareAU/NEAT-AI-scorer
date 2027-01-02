@@ -158,14 +158,6 @@ EOF
   [[ "$output" == *"not 'contents: read'"* ]]
 }
 
-@test "a job granted contents: write fails" {
-  write_valid_workflow
-  sed 's/^      contents: read/      contents: write/' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/job-write.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/job-write.yml"
-  [ "$status" -ne 0 ]
-  [[ "$output" == *"a job is granted write"* ]]
-}
-
 @test "a push trigger fails — the sync must not commit onto Develop" {
   write_valid_workflow
   sed 's/^  pull_request:/  push:\n    branches: [Develop]\n  pull_request:/' \

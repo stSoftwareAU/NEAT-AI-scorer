@@ -16,8 +16,9 @@
 #      patch and its paths (#497), no push-pat, `allow-github-token: "false"`,
 #      no `if:` or continue-on-error, and no skip marker in the message, so a
 #      missing credential or failed push is visible (#435, #736).
-#   f. In the pushing job: GITHUB_TOKEN has declared, write-free permissions,
-#      no environment, and checkouts store no credential.
+#   f. In a workflow that calls bot-push, every job's GITHUB_TOKEN has
+#      declared, write-free permissions (this script owns that rule). The
+#      pushing job also names no environment and stores no checkout credential.
 #   g. Start a workflow that calls bot-push on `pull_request`.
 #   h. Start any pull_request workflow that runs on `opened` on `synchronize`
 #      too, so a bot commit is checked.
@@ -66,7 +67,7 @@ EVERY = re.compile(
     re.I,
 )
 PUSH = re.compile(
-    r"""create-github-app-token|extraheader|(^|[^A-Za-z0-9_-])push\s+origin|git["}]*\s+([^|;&]*\s)?push(\s|$)""",
+    r"""create-github-app-token|extraheader|(^|[^A-Za-z0-9_-])push\s+origin|git["}]*\s+([^|;&]*\s)?push(?=\s|$|[;&|)"'`<>}])""",
     re.I,
 )
 SKIP = re.compile(
@@ -176,13 +177,17 @@ def step_problems(step, job):
         yield "commit-message carries a skip marker — the bot commit would start no checks"
 
 
-def job_problems(job_id, job, workflow):
+def permission_problems(job_id, job, workflow):
     permissions = job["permissions"] if "permissions" in job else workflow.get("permissions")
     if not isinstance(permissions, dict) or "write" in permissions.values():
         yield (
             "job '%s' gives GITHUB_TOKEN write access, or declares no permissions"
             " — the App token pushes, so read is enough" % job_id
         )
+
+
+def job_problems(job_id, job):
+    """Rules for the pushing job alone."""
     if "environment" in job:
         yield "job '%s' names an environment, which could wait for an approval" % job_id
     for step in sequence(job.get("steps")):
@@ -222,17 +227,23 @@ def check(workflow):
     if any(str(name).upper() == "ACTIONS_PUSH" for name in called):
         failures.append(SHARED_MSG)
 
-    calls_bot_push = False
-    for job_id, job in mapping(workflow.get("jobs")).items():
-        job = mapping(job)
+    jobs = {k: mapping(v) for k, v in mapping(workflow.get("jobs")).items()}
+    calls_bot_push = any(
+        is_bot_step(step) for job in jobs.values() for step in sequence(job.get("steps"))
+    )
+    for job_id, job in jobs.items():
         if job.get("secrets") == "inherit":
             failures.append("passes every secret with secrets: inherit")
+        denied = []
+        if calls_bot_push:
+            denied = list(permission_problems(job_id, job, workflow))
+            failures.extend(denied)
         bot_steps = [step for step in sequence(job.get("steps")) if is_bot_step(step)]
         if not bot_steps:
             continue
-        calls_bot_push = True
-        in_job = list(job_problems(job_id, job, workflow))
-        failures.extend(in_job)
+        pushing = list(job_problems(job_id, job))
+        failures.extend(pushing)
+        in_job = denied + pushing
         for step in bot_steps:
             name = step.get("name") or step["uses"]
             problems = ["step '%s' %s" % (name, what) for what in step_problems(step, job)]

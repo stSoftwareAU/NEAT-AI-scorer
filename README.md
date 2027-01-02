@@ -2037,9 +2037,11 @@ waiting for an "Approve and run" click (Issue #435).
 * the App secrets anywhere outside the `bot-push` step;
 * a caller with a push of its own, a `push-pat`, or `allow-github-token` other
   than `"false"`;
-* a write scope, an environment or a stored checkout credential on the pushing
-  job;
-* `continue-on-error` or `if:` on the push step;
+* a write scope on any job of a bot workflow; an environment or a stored
+  checkout credential on the pushing job;
+* a `bot-push` call missing an App secret, a patch or its paths, or not pinned
+  to a commit SHA;
+* `continue-on-error` on the push step or its job, or `if:` on the push step;
 * a skip-CI marker in the commit message;
 * a bot workflow not started by `pull_request`;
 * a workflow that starts on `opened` but not `synchronize`, which would leave a
