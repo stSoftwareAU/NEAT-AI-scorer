@@ -388,6 +388,11 @@ section to the released version with its date.
 
 ### Fixed
 
+- **The `one_creature` parity test no longer depends on the host's CPU count
+  (Issue #738).** The command line splits a forward-only creature's batches
+  between workers, which can move a few records from the SIMD kernels to the
+  single-record ones, so the test now pins the worker count. No scores change.
+
 - **`--sample-phase` is bounded to `[0, 2^32-1]` (Issue #685).** A larger phase
   used to make the `f64` stride keep a skewed subset (from 2^53), no records
   (from 2^54) or overflow the index addition; it is now rejected with a non-zero

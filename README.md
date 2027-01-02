@@ -1317,8 +1317,12 @@ let error = mean_error(&creature, &files, CostKind::Mse, None, Memory::Cleared, 
 ```
 
 It reports the error the command line does, for every cost
-(`rust_scorer/tests/one_creature_parity.rs`). `Memory::Kept` carries a recurrent
-creature's state from one record to the next, which the command line can't do.
+(`rust_scorer/tests/one_creature_parity.rs`), to within rounding: when the
+command line splits a forward-only creature's records between workers, a few
+records at the end of each share are scored by the single-record kernels rather
+than the SIMD ones, which moves the mean by around `1e-10` relative for the
+test's small corpus (Issue #738). `Memory::Kept` carries a recurrent creature's
+state from one record to the next, which the command line can't do.
 
 Such a program needs none of the command line's dependencies, the GPU stack
 among them, so it turns the default `cli` feature off. What is left is the costs
