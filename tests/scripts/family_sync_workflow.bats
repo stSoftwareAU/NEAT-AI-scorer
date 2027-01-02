@@ -57,7 +57,7 @@ jobs:
     timeout-minutes: 10
     if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Refresh
         run: |
@@ -71,7 +71,7 @@ jobs:
           echo "changed=true" >>"$GITHUB_OUTPUT"
       - name: Commit and push
         if: steps.sync.outputs.changed == 'true'
-        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@6cecdd36dbd6706e423c9ab640fc34e14858c074  # v0.50.0
+        uses: stSoftwareAU/NEAT-AI-core/.github/actions/bot-push@abb24d372963153100ef53f6a59fb526aba66614  # v0.51.10
         with:
           branch: ${{ github.event.pull_request.head.ref }}
           commit-message: |-
@@ -83,7 +83,7 @@ jobs:
             Cargo.lock
           app-client-id: ${{ secrets.ACTIONS_PUSH_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.ACTIONS_PUSH_APP_PRIVATE_KEY }}
-          push-pat: ${{ secrets.ACTIONS_PUSH }}
+          allow-github-token: "false"
 EOF
 }
 
@@ -158,12 +158,12 @@ EOF
   [[ "$output" == *"not 'contents: read'"* ]]
 }
 
-@test "a workflow whose pushing job cannot write fails" {
+@test "a job granted contents: write fails" {
   write_valid_workflow
-  sed 's/^      contents: write/      contents: read/' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/no-write.yml"
-  run "$CHECK" --workflow "${TMP_DIR}/no-write.yml"
+  sed 's/^      contents: read/      contents: write/' "${TMP_DIR}/family-sync.yml" >"${TMP_DIR}/job-write.yml"
+  run "$CHECK" --workflow "${TMP_DIR}/job-write.yml"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no job is granted 'contents: write'"* ]]
+  [[ "$output" == *"a job is granted write"* ]]
 }
 
 @test "a push trigger fails — the sync must not commit onto Develop" {

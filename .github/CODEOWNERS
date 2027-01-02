@@ -18,9 +18,9 @@
 *                       @stSoftwareAU/developers
 
 # CI / workflow changes require a maintainer review. The workflow directory is
-# privileged: `auto-format.yml` and its siblings hold a non-GITHUB_TOKEN secret
-# (`ACTIONS_PUSH`), so an unreviewed edit here could exfiltrate a secret
-# or weaken a security gate. Covering the whole `.github/` tree also protects
+# privileged: `auto-format.yml` and its siblings hold the push App's private key
+# (`ACTIONS_PUSH_APP_PRIVATE_KEY`), so an unreviewed edit here could exfiltrate
+# a secret or weaken a security gate. Covering the whole `.github/` tree also protects
 # this CODEOWNERS file itself and the issue templates.
 /.github/               @stSoftwareAU/developers
 /.github/workflows/     @stSoftwareAU/developers

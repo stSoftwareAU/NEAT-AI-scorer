@@ -41,6 +41,7 @@ The local gate and CI expect the following tools on your `PATH`:
 
 - **Rust** — `cargo`, `rustc`, `clippy`, `rustfmt`. The exact compiler is pinned in [`rust-toolchain.toml`](./rust-toolchain.toml) and auto-installed by `rustup`, so local and CI builds use the same version (see the "Pinned Rust toolchain" section in the README for the bump cadence).
 - **shellcheck** — lints the bash helper scripts.
+- **python3** with **PyYAML** — parses workflow YAML for [`scripts/check-bot-push-callers.sh`](./scripts/check-bot-push-callers.sh).
 - **cargo-deny** — licence and dependency audit (`cargo install cargo-deny --locked`).
 - **codespell** — spell check (`pip install --user codespell`), driven by [`scripts/spell-check.sh`](./scripts/spell-check.sh).
 - **bats** *(optional)* — runs the shell helper tests under `tests/scripts`.
@@ -168,7 +169,10 @@ On each PR the **Version Increment** workflow
 automatically bumps the patch component of `rust_scorer`'s version in
 `rust_scorer/Cargo.toml` once, if it has not already been bumped on the
 branch. Because the version is bumped automatically, the `CHANGELOG.md` is
-the human-readable record of *what* changed — please keep it current.
+the human-readable record of *what* changed — please keep it current. While the
+push App is not set up, include the bump in your own push (see the README
+[Bot-push credential](./README.md#bot-push-credential--repo-scoped-installation-token-issue-498)
+section).
 
 **Version downgrades are refused (Issue #567).** Downstream consumers pin and
 rebuild `rust_scorer` by version, so a branch version *below* the base ref must

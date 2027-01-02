@@ -9,9 +9,9 @@
 #      PR is not silently unsynced.
 #   3. Declare a `family-sync` job — the name the fleet's workflow audit and
 #      this repository's docs both refer to.
-#   4. Declare minimal permissions: `contents: read` for the workflow, and
-#      `contents: write` only on the job that pushes. The job that runs the
-#      freshly fetched scripts must not hold a token that can write.
+#   4. Declare minimal permissions: a top-level `contents: read`, and no job
+#      granted any `write` scope — the App token pushes, so the job that runs
+#      the freshly fetched scripts never holds a token that can write (#736).
 #   5. Invoke `scripts/family-sync.sh`, which owns the fetch/compare/write
 #      contract and fails non-zero on a fetch error.
 #   6. Gate the commit/push step behind a change-detection output so a branch
@@ -81,9 +81,8 @@ else
   fail "no 'family-sync:' job — the audited job name must not drift"
 fi
 
-# 4. Minimal permissions, read from the top-level `permissions:` block itself —
-#    a `contents: write` granted to some other job says nothing about what this
-#    workflow's default token carries.
+# 4. Minimal permissions. The top-level `permissions:` block sets the default
+#    token; no job may then widen it.
 TOP_PERMISSIONS="$(
   awk '
     /^permissions:/ { print; inside = 1; next }
@@ -97,10 +96,11 @@ elif printf '%s\n' "$TOP_PERMISSIONS" | grep -qE '^permissions:[[:space:]]*write
   fail "'permissions: write-all' grants more than this job needs (use contents: read)"
 elif ! printf '%s\n' "$TOP_PERMISSIONS" | grep -qE '^[[:space:]]+contents:[[:space:]]*read[[:space:]]*$'; then
   fail "the top-level permissions block is not 'contents: read' — every job would inherit more, the one running the fetched scripts included"
-elif grep -qE '^      contents:[[:space:]]*write[[:space:]]*$' "$WORKFLOW"; then
-  ok "only the pushing job is granted contents: write"
+elif grep -vE '^[[:space:]]*#' "$WORKFLOW" \
+  | grep -qE "^[[:space:]]+[a-z-]+:[[:space:]]*[\"']?write(-all)?[\"']?[[:space:]]*(#.*)?\$|permissions:[[:space:]]*\{.*write"; then
+  fail "a job is granted write — the App token pushes, so read is enough"
 else
-  fail "no job is granted 'contents: write' — the refreshed copy cannot be pushed"
+  ok "no job is granted write — the App token pushes"
 fi
 
 # 5. The fetch/compare/write contract lives in the script, not in the YAML.
