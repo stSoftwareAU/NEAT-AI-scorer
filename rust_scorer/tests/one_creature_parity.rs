@@ -29,8 +29,8 @@ const SAME_GROUPS_TOLERANCE: f64 = 1e-12;
 /// records change kernel. One `f32` rounding step (1.2e-7 relative) in each
 /// would move the mean by 8/2201 * 1.2e-7 = 4e-10 before cancellation. The
 /// bound is set from the measured difference, at most 1.7e-10 over the costs on
-/// aarch64. Leaving one record out would move the mean by around 1/2201 =
-/// 4.5e-4, far outside it.
+/// aarch64 and 2.4e-10 on x86-64. Leaving one record out would move the mean by
+/// around 1/2201 = 4.5e-4, far outside it.
 const OTHER_GROUPS_TOLERANCE: f64 = 1e-9;
 
 /// Records of three inputs and two targets, in `0.1` to `0.9` so that every cost
