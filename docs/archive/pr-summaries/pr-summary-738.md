@@ -32,8 +32,8 @@ Closes #738
   `NEAT_SCORER_READ_BYTES` is removed from it. A single wide tolerance on the
   host's own counts would hide the strict case, and would still be too tight on
   a host with many CPUs: 64 workers moved this small corpus by up to 7.3e-9.
-- `1e-9` is set from the measured drift with two workers, at most 1.7e-10 on
-  aarch64 and 2.4e-10 on x86-64. Losing one of the 2,201 records would move the
+- `1e-9` is set from the measured drift with two workers, at most 1.8e-10 on
+  aarch64 and 2.7e-10 on x86-64. Losing one of the 2,201 records would move the
   mean by around 4.5e-4.
 - The scorer's split is left alone. Cutting shares on multiples of four would
   change reported scores, which the issue doesn't ask for.
@@ -59,19 +59,33 @@ build ran under `qemu-x86_64` user-mode emulation:
 | x86-64  | 7                | fails: `0.22211888130939764 against 0.2221188813010306`         |
 | x86-64  | 4                | passes                                                          |
 
-Relative change in the MSE of the test's forward-only creature, against one
-reader with one worker:
+Relative change in the MSE of the test's forward-only creature on the test's
+corpus, against one reader with one worker, measured by running the command line
+at this head. Debug and release builds gave the same aarch64 and x86-64 glibc
+figures. The x86-64 failure quoted above is the value a musl build gives, and a
+glibc build differs slightly, so both are shown. The emulated CPU has AVX2:
 
-| Threads / readers | Largest share of the 1500 records | aarch64 | x86-64  |
-| ----------------- | --------------------------------- | ------- | ------- |
-| 4 / 3             | 1500, nothing left over           | 0       | 0       |
-| 7 / 3             | 750, 2 left over                  | 3.5e-11 | 3.5e-11 |
-| 5 / 1             | 300, nothing left over            | 2.4e-15 | 2.4e-15 |
-| 4 / 1             | 375, 3 left over                  | 3.8e-10 | 3.8e-10 |
+| Threads / readers | Largest share of the 1500 records | aarch64 | x86-64 musl | x86-64 glibc |
+| ----------------- | --------------------------------- | ------- | ----------- | ------------ |
+| 4 / 3             | 1500, nothing left over           | 0       | 0           | 0            |
+| 7 / 3             | 750, 2 left over                  | 4.4e-11 | 3.8e-11     | 3.9e-11      |
+| 5 / 1             | 300, nothing left over            | 1.1e-15 | 1.1e-15     | 1.1e-15      |
+| 4 / 1             | 375, 3 left over                  | 3.1e-10 | 3.0e-10     | 3.0e-10      |
 
 The 5 / 1 row splits the records but leaves none over, and only `f64` addition
 order is left. So the drift comes from the left-over records, not from adding
 partial sums.
+
+Largest relative change over all the costs with one reader and two workers, as
+in the test. It is `MSLE` in every case:
+
+| Build                      | Largest change |
+| -------------------------- | -------------- |
+| aarch64                    | 1.751e-10      |
+| x86-64 glibc               | 1.728e-10      |
+| x86-64 glibc, without AVX2 | 2.101e-10      |
+| x86-64 musl                | 2.316e-10      |
+| x86-64 musl, without AVX2  | 2.689e-10      |
 
 - `./quality.sh` passed on aarch64.
 - The updated test passed on aarch64, and on x86-64 under the same emulation.
@@ -92,7 +106,7 @@ partial sums.
 - **violation** — the README named worker splits as the only reason the two differ, leaving out the read size and the multiple-of-four condition — evidence: `README.md:1320` — reason: fixed in this diff
 - **clean** — no dummy or "how" tests; edited expectations still fail without the behaviour they guard; expected values come from a separate path; no test-only production members; temporary files in a test-owned directory; no timing; doc comment placement; no `unsafe`; Australian English; no secrets, workflow or dependency changes. Two optional points were also taken: the tolerance comment now rests on the measurement, and the child no longer inherits `NEAT_SCORER_READ_BYTES`
 
-Both reviews ran before those fixes, the measured x86-64 figures and the version
+Both reviews ran before those fixes, the measured drift figures and the version
 bump were added. The worst Spec issue is none; the worst Standards issue is the
 README sentence, now fixed.
 
