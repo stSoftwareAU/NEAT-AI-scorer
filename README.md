@@ -1322,9 +1322,9 @@ score a forward-only creature's records in different groups, because the command
 line may read larger batches and split them between workers. The records left
 over when a group's size is not a multiple of four go through the single-record
 kernels rather than the SIMD ones, which moved the mean by up to `2.4e-10`
-relative in the test, which splits a small corpus between two workers (Issue
-#738). `Memory::Kept` carries a recurrent creature's state from one record to
-the next, which the command line can't do.
+relative in the test, which splits a small corpus between two workers
+(Issue #738). `Memory::Kept` carries a recurrent creature's state from one
+record to the next, which the command line can't do.
 
 Such a program needs none of the command line's dependencies, the GPU stack
 among them, so it turns the default `cli` feature off. What is left is the costs
